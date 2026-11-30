@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.20)
+project(CourseTetris VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+function(tetris_warnings target)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W4 /utf-8)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+endfunction()
+
+add_library(tetris_core src/board.cc src/tetromino.cc)
+target_include_directories(tetris_core PUBLIC include)
+tetris_warnings(tetris_core)
+
+add_executable(tetris_core_demo src/core_demo.cc)
+target_link_libraries(tetris_core_demo PRIVATE tetris_core)
+tetris_warnings(tetris_core_demo)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(tetris_core_tests tests/core_tests.cc)
+  target_link_libraries(tetris_core_tests PRIVATE tetris_core)
+  tetris_warnings(tetris_core_tests)
+  foreach(case_name IN ITEMS
+      shapes rotations boundaries collisions movement rotation_rejection
+      lock_atomic clear_none clear_single clear_consecutive
+      clear_separated_top clear_all)
+    add_test(NAME core.${case_name} COMMAND tetris_core_tests ${case_name})
+  endforeach()
+endif()
