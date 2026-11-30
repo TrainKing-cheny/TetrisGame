@@ -12,6 +12,7 @@
 
 #include "tetris/board.h"
 #include "tetris/game.h"
+#include "tetris/score_storage.h"
 #include "tetris/session.h"
 #include "tetris/tetromino.h"
 
@@ -189,6 +190,49 @@ void SetSidebar(Frame& frame, int row, const std::wstring& text) {
   frame[row] += text;
 }
 
+void DrawPreview(Frame& frame, PieceType next_piece) {
+  constexpr int kPreviewTop = 12;
+  constexpr int kPreviewWidth = 8;
+  SetSidebar(frame, 10, L"下一方块");
+  for (const Point cell : LocalCells(next_piece, 0)) {
+    auto& line = frame[kPreviewTop + cell.y];
+    line.resize(kSidebar + kPreviewWidth, L' ');
+    line.replace(kSidebar + cell.x * 2, 2, L"[]");
+  }
+}
+
+std::wstring BestScoreText(const ScoreRecord& record) {
+  switch (record.status) {
+    case ScoreStatus::kLoaded:
+      return L"最高分  " + std::to_wstring(record.value);
+    case ScoreStatus::kInvalid:
+      return L"暂无最高分（成绩文件内容无效）";
+    case ScoreStatus::kReadError:
+      return L"暂无最高分（无法读取成绩文件）";
+    case ScoreStatus::kMissing:
+      return L"暂无最高分";
+  }
+  return {};
+}
+
+std::wstring_view ScoreSaveMessage(ScoreSaveError error) {
+  switch (error) {
+    case ScoreSaveError::kNone:
+      return {};
+    case ScoreSaveError::kDirectory:
+      return L"最高分未保存，成绩目录不可用";
+    case ScoreSaveError::kLock:
+      return L"最高分未保存，成绩文件正忙或不可访问";
+    case ScoreSaveError::kRead:
+      return L"最高分未保存，无法读取原纪录";
+    case ScoreSaveError::kWrite:
+      return L"最高分未保存，无法写入临时文件";
+    case ScoreSaveError::kReplace:
+      return L"最高分未保存，无法替换成绩文件";
+  }
+  return {};
+}
+
 void DrawGame(Frame& frame, Screen screen, const Game& game) {
   const std::wstring border =
       L"+" + std::wstring(Board::kWidth * 2, L'-') + L"+";
@@ -209,9 +253,14 @@ void DrawGame(Frame& frame, Screen screen, const Game& game) {
     }
   }
 
-  SetSidebar(frame, 3, L"分数  " + std::to_wstring(game.score()));
+  const std::wstring score_label =
+      screen == Screen::kResult ? L"最终分数  " : L"分数  ";
+  SetSidebar(frame, 3, score_label + std::to_wstring(game.score()));
   SetSidebar(frame, 5, L"等级  " + std::to_wstring(game.level()));
   SetSidebar(frame, 7, L"消行  " + std::to_wstring(game.cleared_rows()));
+  if (screen != Screen::kResult) {
+    DrawPreview(frame, game.next_piece());
+  }
   if (screen == Screen::kPaused) {
     frame[0] += L"  暂停";
     frame[24] = L"P 继续   R 重开   Esc 返回菜单";
@@ -219,12 +268,13 @@ void DrawGame(Frame& frame, Screen screen, const Game& game) {
     frame[0] += L"  本局结束";
     frame[24] = L"Enter / R 再来一局   Esc 返回菜单";
   } else {
-    SetSidebar(frame, 10, L"方向键 / WASD 操作");
+    SetSidebar(frame, 17, L"方向键 / WASD 操作");
     frame[24] = L"P 暂停   R 重开   Esc 返回菜单";
   }
 }
 
-void Render(const Console& console, const Session& session) {
+void Render(const Console& console, const Session& session,
+            const ScoreRecord& score, ScoreSaveError save_error) {
   if (!console.Fits()) {
     console.Write(L"\x1b[H\x1b[J请将控制台窗口调到 60 列 × 26 行");
     return;
@@ -233,6 +283,7 @@ void Render(const Console& console, const Session& session) {
   frame[0] = L"俄罗斯方块";
   if (session.screen() == Screen::kMenu) {
     frame[3] = L"Enter 开始   Q / Esc 退出";
+    frame[5] = BestScoreText(score);
     frame[6] = L"← → 或 A / D   左右移动";
     frame[7] = L"↑ 或 W         旋转";
     frame[8] = L"↓ 或 S         软降";
@@ -240,6 +291,9 @@ void Render(const Console& console, const Session& session) {
     frame[10] = L"局内 Esc 返回主菜单";
   } else {
     DrawGame(frame, session.screen(), *session.game());
+    if (session.screen() == Screen::kResult) {
+      frame[25] = ScoreSaveMessage(save_error);
+    }
   }
 
   std::wstring output = L"\x1b[H";
@@ -257,17 +311,23 @@ void Run() {
   Console console;
   console.Enter();
   Session session;
-  Render(console, session);
+  ScoreStorage scores;
+  ScoreSaveError save_error = ScoreSaveError::kNone;
+  Render(console, session, scores.record(), save_error);
 
   while (session.screen() != Screen::kExit) {
     const Input input = console.Read(session.next_drop());
     const auto now = Session::Clock::now();
+    const Screen previous = session.screen();
     bool changed = input.resized;
     for (int repeat = 0; repeat < input.count; ++repeat) {
       changed = session.Advance(input.action, now) || changed;
     }
+    if (previous != Screen::kResult && session.screen() == Screen::kResult) {
+      save_error = scores.Update(session.game()->score());
+    }
     if (changed && session.screen() != Screen::kExit) {
-      Render(console, session);
+      Render(console, session, scores.record(), save_error);
     }
   }
 }

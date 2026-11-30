@@ -26,8 +26,12 @@ target_link_libraries(tetris_core_demo PRIVATE tetris_core)
 tetris_warnings(tetris_core_demo)
 
 if(WIN32)
+  add_library(tetris_score_storage src/score_storage.cc)
+  target_include_directories(tetris_score_storage PUBLIC include)
+  tetris_warnings(tetris_score_storage)
+
   add_executable(course_tetris src/console_main.cc)
-  target_link_libraries(course_tetris PRIVATE tetris_core)
+  target_link_libraries(course_tetris PRIVATE tetris_core tetris_score_storage)
   tetris_warnings(course_tetris)
 endif()
 
@@ -50,4 +54,14 @@ if(BUILD_TESTING)
     add_test(NAME session.${case_name}
       COMMAND tetris_core_tests session_${case_name})
   endforeach()
+
+  if(WIN32)
+    add_executable(tetris_score_tests tests/score_tests.cc)
+    target_link_libraries(tetris_score_tests PRIVATE tetris_score_storage)
+    tetris_warnings(tetris_score_tests)
+    foreach(case_name IN ITEMS
+        load update replace_failure concurrent_update invalid_directory)
+      add_test(NAME score.${case_name} COMMAND tetris_score_tests ${case_name})
+    endforeach()
+  endif()
 endif()
