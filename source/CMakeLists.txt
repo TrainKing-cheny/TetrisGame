@@ -13,13 +13,23 @@ function(tetris_warnings target)
   endif()
 endfunction()
 
-add_library(tetris_core src/board.cc src/game.cc src/tetromino.cc)
+add_library(tetris_core
+  src/board.cc
+  src/game.cc
+  src/session.cc
+  src/tetromino.cc)
 target_include_directories(tetris_core PUBLIC include)
 tetris_warnings(tetris_core)
 
 add_executable(tetris_core_demo src/core_demo.cc)
 target_link_libraries(tetris_core_demo PRIVATE tetris_core)
 tetris_warnings(tetris_core_demo)
+
+if(WIN32)
+  add_executable(course_tetris src/console_main.cc)
+  target_link_libraries(course_tetris PRIVATE tetris_core)
+  tetris_warnings(course_tetris)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
@@ -35,5 +45,9 @@ if(BUILD_TESTING)
   foreach(case_name IN ITEMS
       start drop_and_lock level_transition line_scores drop_interval spawn_blocked)
     add_test(NAME game.${case_name} COMMAND tetris_core_tests game_${case_name})
+  endforeach()
+  foreach(case_name IN ITEMS pause combined_drop restart_exit result)
+    add_test(NAME session.${case_name}
+      COMMAND tetris_core_tests session_${case_name})
   endforeach()
 endif()

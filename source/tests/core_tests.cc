@@ -9,14 +9,18 @@
 
 #include "tetris/board.h"
 #include "tetris/game.h"
+#include "tetris/session.h"
 
 namespace {
 
+using tetris::Action;
 using tetris::Board;
 using tetris::Direction;
 using tetris::Game;
 using tetris::Piece;
 using tetris::PieceType;
+using tetris::Screen;
+using tetris::Session;
 
 #define REQUIRE(condition)                                        \
   do {                                                            \
@@ -404,6 +408,102 @@ void GameOver() {
   REQUIRE(draws == stopped_draws);
 }
 
+void SessionPauseAndResume() {
+  using namespace std::chrono_literals;
+  const Session::Clock::time_point start{};
+  Session session;
+  REQUIRE(session.screen() == Screen::kMenu);
+  REQUIRE(!session.next_drop());
+  REQUIRE(session.Advance(Action::kStart, start));
+  REQUIRE(!session.Advance(Action::kNone, start + 799ms));
+  REQUIRE(session.Advance(Action::kNone, start + 800ms));
+  const Piece before_pause = *session.game()->active_piece();
+  REQUIRE(before_pause.y == 1);
+
+  REQUIRE(session.Advance(Action::kPause, start + 900ms));
+  REQUIRE(session.screen() == Screen::kPaused);
+  REQUIRE(!session.next_drop());
+  REQUIRE(!session.Advance(Action::kDown, start + 10s));
+  REQUIRE(SamePiece(*session.game()->active_piece(), before_pause));
+
+  REQUIRE(session.Advance(Action::kPause, start + 10s));
+  REQUIRE(session.screen() == Screen::kRunning);
+  REQUIRE(session.next_drop() == start + 10s + 800ms);
+  REQUIRE(!session.Advance(Action::kNone, start + 10s + 799ms));
+  REQUIRE(session.Advance(Action::kNone, start + 10s + 800ms));
+  REQUIRE(session.game()->active_piece()->y == 2);
+}
+
+void SessionMergesDrops() {
+  using namespace std::chrono_literals;
+  const Session::Clock::time_point start{};
+  Session session;
+  REQUIRE(session.Advance(Action::kStart, start));
+
+  REQUIRE(session.Advance(Action::kDown, start + 800ms));
+  REQUIRE(session.game()->active_piece()->y == 1);
+  REQUIRE(session.next_drop() == start + 1600ms);
+  REQUIRE(session.Advance(Action::kRight, start + 900ms));
+  REQUIRE(session.game()->active_piece()->x == 4);
+  REQUIRE(session.next_drop() == start + 1600ms);
+
+  REQUIRE(!session.Advance(Action::kNone, start + 1599ms));
+  REQUIRE(session.Advance(Action::kNone, start + 1600ms));
+  REQUIRE(session.game()->active_piece()->y == 2);
+}
+
+void SessionRestartAndExit() {
+  using namespace std::chrono_literals;
+  const Session::Clock::time_point start{};
+  Session session;
+  REQUIRE(session.Advance(Action::kStart, start));
+  REQUIRE(session.Advance(Action::kDown, start));
+  REQUIRE(session.Advance(Action::kLeft, start));
+  REQUIRE(session.Advance(Action::kPause, start));
+
+  REQUIRE(session.Advance(Action::kRestart, start + 5s));
+  REQUIRE(session.screen() == Screen::kRunning);
+  REQUIRE(session.game()->active_piece()->x == 3);
+  REQUIRE(session.game()->active_piece()->y == 0);
+  REQUIRE(session.game()->board().cells() == Board::Grid{});
+  REQUIRE(session.game()->score() == 0);
+  REQUIRE(session.next_drop() == start + 5s + 800ms);
+  REQUIRE(!session.Advance(Action::kQuit, start + 5s));
+
+  REQUIRE(session.Advance(Action::kBack, start + 5s));
+  REQUIRE(session.screen() == Screen::kMenu);
+  REQUIRE(session.game() == nullptr);
+  REQUIRE(!session.next_drop());
+  REQUIRE(session.Advance(Action::kQuit, start + 5s));
+  REQUIRE(session.screen() == Screen::kExit);
+}
+
+void SessionResult() {
+  const Session::Clock::time_point now{};
+  Session session;
+  REQUIRE(session.Advance(Action::kStart, now));
+  for (int step = 0; step < 400 && session.screen() == Screen::kRunning;
+       ++step) {
+    REQUIRE(session.Advance(Action::kDown, now));
+  }
+  REQUIRE(session.screen() == Screen::kResult);
+  REQUIRE(!session.next_drop());
+  const auto final_board = session.game()->board().cells();
+  const auto final_score = session.game()->score();
+  REQUIRE(!session.Advance(Action::kDown, now));
+  REQUIRE(session.game()->board().cells() == final_board);
+
+  REQUIRE(session.Advance(Action::kBack, now));
+  REQUIRE(session.screen() == Screen::kMenu);
+  REQUIRE(session.game()->board().cells() == final_board);
+  REQUIRE(session.game()->score() == final_score);
+
+  REQUIRE(session.Advance(Action::kStart, now));
+  REQUIRE(session.screen() == Screen::kRunning);
+  REQUIRE(session.game()->board().cells() == Board::Grid{});
+  REQUIRE(session.game()->score() == 0);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -411,7 +511,7 @@ int main(int argc, char** argv) {
     const char* name;
     void (*run)();
   };
-  const std::array<TestCase, 18> kCases{{
+  const std::array<TestCase, 22> kCases{{
       {"shapes", Shapes},
       {"rotations", Rotations},
       {"boundaries", Boundaries},
@@ -430,6 +530,10 @@ int main(int argc, char** argv) {
       {"game_line_scores", GameLineScores},
       {"game_drop_interval", GameDropInterval},
       {"game_spawn_blocked", GameOver},
+      {"session_pause", SessionPauseAndResume},
+      {"session_combined_drop", SessionMergesDrops},
+      {"session_restart_exit", SessionRestartAndExit},
+      {"session_result", SessionResult},
   }};
   int executed = 0;
   for (const auto& test : kCases) {
