@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <set>
@@ -6,11 +8,13 @@
 #include <utility>
 
 #include "tetris/board.h"
+#include "tetris/game.h"
 
 namespace {
 
 using tetris::Board;
 using tetris::Direction;
+using tetris::Game;
 using tetris::Piece;
 using tetris::PieceType;
 
@@ -210,6 +214,196 @@ void ClearAll() {
   REQUIRE(board.cells() == Board::Grid{});
 }
 
+void DropPieceAt(Game& game, int x) {
+  REQUIRE(game.active_piece());
+  while (game.active_piece()->x > x) {
+    REQUIRE(game.Move(Direction::kLeft));
+  }
+  while (game.active_piece()->x < x) {
+    REQUIRE(game.Move(Direction::kRight));
+  }
+  for (int step = 0; step <= Board::kHeight; ++step) {
+    REQUIRE(game.Move(Direction::kDown));
+    if (!game.active_piece() || game.active_piece()->y == 0) {
+      return;
+    }
+  }
+  REQUIRE(false);
+}
+
+void DropFiveSquares(Game& game) {
+  for (int x : {7, -1, 1, 3, 5}) {
+    DropPieceAt(game, x);
+  }
+}
+
+void GameStart() {
+  const std::array<PieceType, 7> types{
+      PieceType::kI, PieceType::kO, PieceType::kT, PieceType::kS,
+      PieceType::kZ, PieceType::kJ, PieceType::kL};
+  for (PieceType type : types) {
+    int draws = 0;
+    Game game([&] { return draws++ == 0 ? type : PieceType::kO; });
+
+    REQUIRE(game.active_piece());
+    REQUIRE(SamePiece(*game.active_piece(), {type, 0, 3, 0}));
+    REQUIRE(!game.is_over());
+    REQUIRE(game.board().cells() == Board::Grid{});
+    REQUIRE(game.next_piece() == PieceType::kO);
+    REQUIRE(game.next_piece() == PieceType::kO);
+    REQUIRE(draws == 2);
+    REQUIRE(game.score() == 0);
+    REQUIRE(game.cleared_rows() == 0);
+    REQUIRE(game.level() == 1);
+    REQUIRE(game.drop_interval() == std::chrono::milliseconds(800));
+  }
+
+  const Game random_game;
+  REQUIRE(random_game.active_piece());
+  REQUIRE(std::find(types.begin(), types.end(),
+                    random_game.active_piece()->type) != types.end());
+  REQUIRE(std::find(types.begin(), types.end(), random_game.next_piece()) !=
+          types.end());
+}
+
+void GameDropAndLock() {
+  const std::array<PieceType, 3> sequence{
+      PieceType::kI, PieceType::kO, PieceType::kT};
+  int draws = 0;
+  Game game([&] { return sequence.at(draws++); });
+
+  REQUIRE(game.Move(Direction::kDown));
+  REQUIRE(game.active_piece());
+  REQUIRE(SamePiece(*game.active_piece(), {PieceType::kI, 0, 3, 1}));
+  REQUIRE(game.board().cells() == Board::Grid{});
+  REQUIRE(game.next_piece() == PieceType::kO);
+  REQUIRE(draws == 2);
+
+  DropPieceAt(game, 3);
+  Board::Grid expected{};
+  for (int x = 3; x <= 6; ++x) {
+    expected[19][x] = PieceType::kI;
+  }
+  REQUIRE(game.board().cells() == expected);
+  REQUIRE(game.active_piece());
+  REQUIRE(SamePiece(*game.active_piece(), {PieceType::kO, 0, 3, 0}));
+  REQUIRE(game.next_piece() == PieceType::kT);
+  REQUIRE(draws == 3);
+  REQUIRE(game.score() == 0);
+  REQUIRE(game.cleared_rows() == 0);
+}
+
+void GameLevelTransition() {
+  // Four pairs of rows, then two I pieces and an O for the ninth row.
+  Game game([index = 0]() mutable {
+    const int draw = index++;
+    return draw == 20 || draw == 21 ? PieceType::kI : PieceType::kO;
+  });
+  for (int pair = 0; pair < 4; ++pair) {
+    DropFiveSquares(game);
+  }
+  DropPieceAt(game, 0);
+  DropPieceAt(game, 4);
+  DropPieceAt(game, 7);
+
+  REQUIRE(game.cleared_rows() == 9);
+  REQUIRE(game.score() == 1300);
+  REQUIRE(game.level() == 1);
+
+  // Place the right O first. It sits above the survivor of the single clear.
+  DropFiveSquares(game);
+  Board::Grid expected{};
+  expected[19][8] = expected[19][9] = PieceType::kO;
+  REQUIRE(game.board().cells() == expected);
+  REQUIRE(game.cleared_rows() == 11);
+  REQUIRE(game.score() == 1600);
+  REQUIRE(game.level() == 2);
+  REQUIRE(game.drop_interval() == std::chrono::milliseconds(740));
+
+  DropFiveSquares(game);
+  REQUIRE(game.cleared_rows() == 13);
+  REQUIRE(game.score() == 2200);
+}
+
+void GameLineScores() {
+  Game triple([draw = 0]() mutable {
+    return draw++ < 4 ? PieceType::kO : PieceType::kI;
+  });
+  for (int x : {-1, 1, 3, 5}) {
+    DropPieceAt(triple, x);
+  }
+  DropPieceAt(triple, 0);
+  DropPieceAt(triple, 4);
+  for (int column : {8, 9}) {
+    REQUIRE(triple.RotateClockwise());
+    DropPieceAt(triple, column - 2);
+  }
+  REQUIRE(triple.cleared_rows() == 3);
+  REQUIRE(triple.score() == 500);
+
+  Game four([] { return PieceType::kI; });
+  for (int column = 0; column < Board::kWidth; ++column) {
+    REQUIRE(four.RotateClockwise());
+    DropPieceAt(four, column - 2);
+  }
+  REQUIRE(four.cleared_rows() == 4);
+  REQUIRE(four.score() == 800);
+  REQUIRE(four.board().cells() == Board::Grid{});
+}
+
+void GameDropInterval() {
+  Game game([] { return PieceType::kO; });
+  for (int pair = 0; pair < 59; ++pair) {
+    DropFiveSquares(game);
+  }
+  REQUIRE(game.cleared_rows() == 118);
+  REQUIRE(game.level() == 12);
+  REQUIRE(game.drop_interval() == std::chrono::milliseconds(140));
+
+  DropFiveSquares(game);
+  REQUIRE(game.cleared_rows() == 120);
+  REQUIRE(game.level() == 13);
+  REQUIRE(game.drop_interval() == std::chrono::milliseconds(100));
+
+  for (int pair = 0; pair < 5; ++pair) {
+    DropFiveSquares(game);
+  }
+  REQUIRE(game.cleared_rows() == 130);
+  REQUIRE(game.level() == 14);
+  REQUIRE(game.drop_interval() == std::chrono::milliseconds(100));
+}
+
+void GameOver() {
+  int draws = 0;
+  Game game([&] {
+    ++draws;
+    return PieceType::kO;
+  });
+  DropFiveSquares(game);
+  for (int piece = 0; piece < 10; ++piece) {
+    REQUIRE(!game.is_over());
+    DropPieceAt(game, 3);
+  }
+  REQUIRE(game.is_over());
+  REQUIRE(!game.active_piece());
+  Board::Grid expected{};
+  for (auto& row : expected) {
+    row[4] = row[5] = PieceType::kO;
+  }
+  REQUIRE(game.board().cells() == expected);
+  REQUIRE(game.score() == 300);
+  REQUIRE(game.cleared_rows() == 2);
+
+  const int stopped_draws = draws;
+  REQUIRE(!game.Move(Direction::kDown));
+  REQUIRE(!game.Move(Direction::kLeft));
+  REQUIRE(!game.RotateClockwise());
+  REQUIRE(game.board().cells() == expected);
+  REQUIRE(game.score() == 300);
+  REQUIRE(game.cleared_rows() == 2);
+  REQUIRE(draws == stopped_draws);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -217,7 +411,7 @@ int main(int argc, char** argv) {
     const char* name;
     void (*run)();
   };
-  const std::array<TestCase, 12> kCases{{
+  const std::array<TestCase, 18> kCases{{
       {"shapes", Shapes},
       {"rotations", Rotations},
       {"boundaries", Boundaries},
@@ -230,6 +424,12 @@ int main(int argc, char** argv) {
       {"clear_consecutive", ClearConsecutive},
       {"clear_separated_top", ClearSeparatedTop},
       {"clear_all", ClearAll},
+      {"game_start", GameStart},
+      {"game_drop_and_lock", GameDropAndLock},
+      {"game_level_transition", GameLevelTransition},
+      {"game_line_scores", GameLineScores},
+      {"game_drop_interval", GameDropInterval},
+      {"game_spawn_blocked", GameOver},
   }};
   int executed = 0;
   for (const auto& test : kCases) {

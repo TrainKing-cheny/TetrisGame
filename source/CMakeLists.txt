@@ -13,7 +13,7 @@ function(tetris_warnings target)
   endif()
 endfunction()
 
-add_library(tetris_core src/board.cc src/tetromino.cc)
+add_library(tetris_core src/board.cc src/game.cc src/tetromino.cc)
 target_include_directories(tetris_core PUBLIC include)
 tetris_warnings(tetris_core)
 
@@ -31,5 +31,9 @@ if(BUILD_TESTING)
       lock_atomic clear_none clear_single clear_consecutive
       clear_separated_top clear_all)
     add_test(NAME core.${case_name} COMMAND tetris_core_tests ${case_name})
+  endforeach()
+  foreach(case_name IN ITEMS
+      start drop_and_lock level_transition line_scores drop_interval spawn_blocked)
+    add_test(NAME game.${case_name} COMMAND tetris_core_tests game_${case_name})
   endforeach()
 endif()
