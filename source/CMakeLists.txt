@@ -43,14 +43,14 @@ if(BUILD_TESTING)
   foreach(case_name IN ITEMS
       shapes rotations boundaries collisions movement rotation_rejection
       lock_atomic clear_none clear_single clear_consecutive
-      clear_separated_top clear_all)
+      clear_separated_top clear_all drop_distance)
     add_test(NAME core.${case_name} COMMAND tetris_core_tests ${case_name})
   endforeach()
   foreach(case_name IN ITEMS
-      start drop_and_lock level_transition line_scores drop_interval spawn_blocked)
+      start drop_and_lock hard_drop level_transition line_scores drop_interval spawn_blocked)
     add_test(NAME game.${case_name} COMMAND tetris_core_tests game_${case_name})
   endforeach()
-  foreach(case_name IN ITEMS pause combined_drop restart_exit result)
+  foreach(case_name IN ITEMS pause combined_drop hard_drop restart_exit result)
     add_test(NAME session.${case_name}
       COMMAND tetris_core_tests session_${case_name})
   endforeach()

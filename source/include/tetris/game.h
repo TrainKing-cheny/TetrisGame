@@ -23,6 +23,8 @@ class Game {
   // Returns whether the move or lock changed the game.
   bool Move(Direction direction);
   bool RotateClockwise();
+  bool HardDrop();
+  std::optional<Piece> landing_piece() const;
 
   const Board& board() const { return board_; }
   const std::optional<Piece>& active_piece() const { return active_piece_; }

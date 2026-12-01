@@ -40,6 +40,8 @@ Action KeyAction(WORD code) {
     case VK_DOWN:
     case 'S':
       return Action::kDown;
+    case VK_SPACE:
+      return Action::kHardDrop;
     case 'P':
       return Action::kPause;
     case 'R':
@@ -233,6 +235,12 @@ std::wstring_view ScoreSaveMessage(ScoreSaveError error) {
   return {};
 }
 
+void DrawPiece(Frame& frame, const Piece& piece, std::wstring_view marks) {
+  for (const Point cell : LocalCells(piece.type, piece.rotation)) {
+    frame[piece.y + cell.y + 2].replace(1 + 2 * (piece.x + cell.x), 2, marks);
+  }
+}
+
 void DrawGame(Frame& frame, Screen screen, const Game& game) {
   const std::wstring border =
       L"+" + std::wstring(Board::kWidth * 2, L'-') + L"+";
@@ -246,11 +254,9 @@ void DrawGame(Frame& frame, Screen screen, const Game& game) {
     }
     line += L'|';
   }
-  if (const auto& active = game.active_piece()) {
-    for (const Point cell : LocalCells(active->type, active->rotation)) {
-      frame[active->y + cell.y + 2].replace(1 + 2 * (active->x + cell.x), 2,
-                                           L"[]");
-    }
+  if (const auto& landing = game.landing_piece()) {
+    DrawPiece(frame, *landing, L"..");
+    DrawPiece(frame, *game.active_piece(), L"[]");
   }
 
   const std::wstring score_label =
@@ -269,6 +275,7 @@ void DrawGame(Frame& frame, Screen screen, const Game& game) {
     frame[24] = L"Enter / R 再来一局   Esc 返回菜单";
   } else {
     SetSidebar(frame, 17, L"方向键 / WASD 操作");
+    SetSidebar(frame, 18, L"空格 硬降   .. 落点");
     frame[24] = L"P 暂停   R 重开   Esc 返回菜单";
   }
 }
@@ -287,8 +294,9 @@ void Render(const Console& console, const Session& session,
     frame[6] = L"← → 或 A / D   左右移动";
     frame[7] = L"↑ 或 W         旋转";
     frame[8] = L"↓ 或 S         软降";
-    frame[9] = L"P 暂停或继续   R 重开";
-    frame[10] = L"局内 Esc 返回主菜单";
+    frame[9] = L"空格           硬降";
+    frame[10] = L"P 暂停或继续   R 重开";
+    frame[11] = L"局内 Esc 返回主菜单";
   } else {
     DrawGame(frame, session.screen(), *session.game());
     if (session.screen() == Screen::kResult) {

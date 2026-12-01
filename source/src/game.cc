@@ -48,6 +48,24 @@ bool Game::RotateClockwise() {
   return active_piece_ && board_.TryRotateClockwise(*active_piece_);
 }
 
+std::optional<Piece> Game::landing_piece() const {
+  auto landing = active_piece_;
+  if (landing) {
+    landing->y += board_.DropDistance(*landing);
+  }
+  return landing;
+}
+
+bool Game::HardDrop() {
+  const auto landing = landing_piece();
+  if (!landing) {
+    return false;
+  }
+  active_piece_ = landing;
+  LockAndSpawn();
+  return true;
+}
+
 int Game::level() const { return 1 + cleared_rows_ / kRowsPerLevel; }
 
 std::chrono::milliseconds Game::drop_interval() const {

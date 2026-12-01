@@ -63,10 +63,13 @@ bool Session::Advance(Action action, Clock::time_point now) {
       break;
   }
 
-  if (action != Action::kDown && now < next_drop_) {
+  if (action == Action::kHardDrop) {
+    game_->HardDrop();
+  } else if (action == Action::kDown || now >= next_drop_) {
+    game_->Move(Direction::kDown);
+  } else {
     return changed;
   }
-  game_->Move(Direction::kDown);
   if (game_->is_over()) {
     screen_ = Screen::kResult;
   } else {

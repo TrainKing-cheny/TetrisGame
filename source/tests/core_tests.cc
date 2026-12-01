@@ -297,6 +297,59 @@ void GameDropAndLock() {
   REQUIRE(game.cleared_rows() == 0);
 }
 
+void DropDistance() {
+  Board::Grid grid{};
+  grid[14][4] = PieceType::kI;
+  grid[18][5] = PieceType::kJ;
+  const Board board(grid);
+  REQUIRE(board.DropDistance({PieceType::kO, 0, 3, 0}) == 12);
+  REQUIRE(board.DropDistance({PieceType::kO, 0, 3, 12}) == 0);
+
+  // Compare every orientation at each legal column to a stepwise descent.
+  for (const auto type :
+       {PieceType::kI, PieceType::kO, PieceType::kT, PieceType::kS,
+        PieceType::kZ, PieceType::kJ, PieceType::kL}) {
+    for (int rotation = 0; rotation < 4; ++rotation) {
+      for (int x = -2; x < Board::kWidth; ++x) {
+        Piece piece{type, rotation, x, 0};
+        if (!board.CanPlace(piece)) {
+          continue;
+        }
+        const int distance = board.DropDistance(piece);
+        while (board.TryMove(piece, Direction::kDown)) {
+        }
+        REQUIRE(distance == piece.y);
+      }
+    }
+  }
+}
+
+void GameHardDrop() {
+  Game game([] { return PieceType::kO; });
+  for (int x : {-1, 1, 3, 5, 7}) {
+    while (game.active_piece()->x > x) {
+      REQUIRE(game.Move(Direction::kLeft));
+    }
+    while (game.active_piece()->x < x) {
+      REQUIRE(game.Move(Direction::kRight));
+    }
+    const auto grid = game.board().cells();
+    REQUIRE(game.landing_piece());
+    REQUIRE(SamePiece(*game.landing_piece(), {PieceType::kO, 0, x, 18}));
+    REQUIRE(game.active_piece()->y == 0);
+    REQUIRE(game.board().cells() == grid);
+    REQUIRE(game.HardDrop());
+    REQUIRE(game.active_piece()->y == 0);
+    if (x < 7) {
+      REQUIRE(game.board().At(x + 1, 18) == PieceType::kO);
+      REQUIRE(game.score() == 0);
+    }
+  }
+  REQUIRE(game.board().cells() == Board::Grid{});
+  REQUIRE(game.cleared_rows() == 2);
+  REQUIRE(game.score() == 300);
+}
+
 void GameLevelTransition() {
   // Four pairs of rows, then two I pieces and an O for the ninth row.
   Game game([index = 0]() mutable {
@@ -402,6 +455,8 @@ void GameOver() {
   REQUIRE(!game.Move(Direction::kDown));
   REQUIRE(!game.Move(Direction::kLeft));
   REQUIRE(!game.RotateClockwise());
+  REQUIRE(!game.landing_piece());
+  REQUIRE(!game.HardDrop());
   REQUIRE(game.board().cells() == expected);
   REQUIRE(game.score() == 300);
   REQUIRE(game.cleared_rows() == 2);
@@ -450,6 +505,32 @@ void SessionMergesDrops() {
   REQUIRE(!session.Advance(Action::kNone, start + 1599ms));
   REQUIRE(session.Advance(Action::kNone, start + 1600ms));
   REQUIRE(session.game()->active_piece()->y == 2);
+}
+
+void SessionHardDrop() {
+  using namespace std::chrono_literals;
+  const Session::Clock::time_point start{};
+  Session session;
+  REQUIRE(!session.Advance(Action::kHardDrop, start));
+  REQUIRE(session.Advance(Action::kStart, start));
+  REQUIRE(session.Advance(Action::kPause, start));
+  REQUIRE(!session.Advance(Action::kHardDrop, start + 1s));
+  REQUIRE(session.game()->board().cells() == Board::Grid{});
+  REQUIRE(session.Advance(Action::kPause, start + 1s));
+
+  const PieceType next = session.game()->next_piece();
+  REQUIRE(session.Advance(Action::kHardDrop, start + 1800ms));
+  REQUIRE(session.game()->board().cells() != Board::Grid{});
+  REQUIRE(SamePiece(*session.game()->active_piece(), {next, 0, 3, 0}));
+  REQUIRE(session.next_drop() == start + 2600ms);
+
+  for (int step = 0;
+       step < Board::kHeight && session.screen() == Screen::kRunning; ++step) {
+    REQUIRE(session.Advance(Action::kHardDrop, start + 1800ms));
+  }
+  REQUIRE(session.screen() == Screen::kResult);
+  REQUIRE(!session.next_drop());
+  REQUIRE(!session.Advance(Action::kHardDrop, start + 3s));
 }
 
 void SessionRestartAndExit() {
@@ -511,7 +592,7 @@ int main(int argc, char** argv) {
     const char* name;
     void (*run)();
   };
-  const std::array<TestCase, 22> kCases{{
+  const std::array<TestCase, 25> kCases{{
       {"shapes", Shapes},
       {"rotations", Rotations},
       {"boundaries", Boundaries},
@@ -524,14 +605,17 @@ int main(int argc, char** argv) {
       {"clear_consecutive", ClearConsecutive},
       {"clear_separated_top", ClearSeparatedTop},
       {"clear_all", ClearAll},
+      {"drop_distance", DropDistance},
       {"game_start", GameStart},
       {"game_drop_and_lock", GameDropAndLock},
+      {"game_hard_drop", GameHardDrop},
       {"game_level_transition", GameLevelTransition},
       {"game_line_scores", GameLineScores},
       {"game_drop_interval", GameDropInterval},
       {"game_spawn_blocked", GameOver},
       {"session_pause", SessionPauseAndResume},
       {"session_combined_drop", SessionMergesDrops},
+      {"session_hard_drop", SessionHardDrop},
       {"session_restart_exit", SessionRestartAndExit},
       {"session_result", SessionResult},
   }};

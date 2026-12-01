@@ -20,6 +20,21 @@ bool Board::CanPlace(const Piece& piece) const {
   return true;
 }
 
+int Board::DropDistance(const Piece& piece) const {
+  int distance = kHeight;
+  for (const auto& cell : LocalCells(piece.type, piece.rotation)) {
+    const int x = piece.x + cell.x;
+    const int y = piece.y + cell.y;
+    int clear = 0;
+    while (clear < distance && y + clear + 1 < kHeight &&
+           !cells_[y + clear + 1][x]) {
+      ++clear;
+    }
+    distance = clear;
+  }
+  return distance;
+}
+
 bool Board::TryMove(Piece& piece, Direction direction) const {
   Piece candidate = piece;
   switch (direction) {

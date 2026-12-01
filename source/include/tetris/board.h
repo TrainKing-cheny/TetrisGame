@@ -24,6 +24,8 @@ class Board {
   Cell At(int x, int y) const;
   const Grid& cells() const { return cells_; }
   bool CanPlace(const Piece& piece) const;
+  // Returns the distance to the first obstruction below a placeable piece.
+  int DropDistance(const Piece& piece) const;
   // On failure neither the piece nor the board is changed.
   bool TryMove(Piece& piece, Direction direction) const;
   bool TryRotateClockwise(Piece& piece) const;

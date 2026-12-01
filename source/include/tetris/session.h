@@ -16,6 +16,7 @@ enum class Action {
   kRight,
   kRotate,
   kDown,
+  kHardDrop,
   kPause,
   kRestart,
   kBack,
