@@ -14,6 +14,7 @@
 #include "tetris/game.h"
 #include "tetris/score_storage.h"
 #include "tetris/session.h"
+#include "windows_actions.h"
 #include "tetris/tetromino.h"
 
 namespace tetris {
@@ -23,42 +24,6 @@ constexpr int kColumns = 60;
 constexpr int kRows = 26;
 constexpr int kSidebar = 26;
 using Frame = std::array<std::wstring, kRows>;
-
-Action KeyAction(WORD code) {
-  switch (code) {
-    case VK_RETURN:
-      return Action::kStart;
-    case VK_LEFT:
-    case 'A':
-      return Action::kLeft;
-    case VK_RIGHT:
-    case 'D':
-      return Action::kRight;
-    case VK_UP:
-    case 'W':
-      return Action::kRotate;
-    case VK_DOWN:
-    case 'S':
-      return Action::kDown;
-    case VK_SPACE:
-      return Action::kHardDrop;
-    case 'P':
-      return Action::kPause;
-    case 'R':
-      return Action::kRestart;
-    case VK_ESCAPE:
-      return Action::kBack;
-    case 'Q':
-      return Action::kQuit;
-    default:
-      return Action::kNone;
-  }
-}
-
-bool Repeats(Action action) {
-  return action == Action::kLeft || action == Action::kRight ||
-         action == Action::kRotate || action == Action::kDown;
-}
 
 struct Input {
   Action action = Action::kNone;

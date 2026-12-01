@@ -1,0 +1,297 @@
+#include "gui_view.h"
+
+#include <algorithm>
+#include <array>
+#include <string>
+#include <string_view>
+
+#include "tetris/board.h"
+#include "tetris/game.h"
+#include "tetris/tetromino.h"
+
+namespace tetris {
+namespace {
+
+constexpr COLORREF kBackground = RGB(13, 22, 33);
+constexpr COLORREF kPanel = RGB(22, 35, 50);
+constexpr COLORREF kBorder = RGB(43, 62, 80);
+constexpr COLORREF kWell = RGB(10, 18, 28);
+constexpr COLORREF kGrid = RGB(18, 31, 44);
+constexpr COLORREF kInk = RGB(234, 244, 250);
+constexpr COLORREF kMuted = RGB(154, 177, 194);
+constexpr COLORREF kAccent = RGB(116, 239, 205);
+constexpr COLORREF kWarm = RGB(255, 183, 139);
+constexpr std::array<COLORREF, 7> kColors{
+    RGB(94, 210, 241),  RGB(250, 201, 98),  RGB(177, 151, 250),
+    RGB(109, 220, 167), RGB(251, 125, 139), RGB(118, 158, 251),
+    RGB(255, 163, 102)};
+constexpr int kBoardX = 77;
+constexpr int kBoardY = 121;
+constexpr int kBlockSize = 28;
+
+struct Button {
+  RECT bounds;
+  const wchar_t* label;
+  Action action;
+};
+
+std::array<Button, 2> Buttons(Screen screen) {
+  switch (screen) {
+    case Screen::kMenu:
+      return {{{{62, 378, 339, 436}, L"开始游戏", Action::kStart},
+               {{62, 449, 339, 498}, L"退出", Action::kQuit}}};
+    case Screen::kPaused:
+      return {{{{414, 607, 619, 662}, L"继续", Action::kPause},
+               {{637, 607, 841, 662}, L"返回菜单", Action::kBack}}};
+    case Screen::kResult:
+      return {{{{414, 607, 619, 662}, L"再来一局", Action::kStart},
+               {{637, 607, 841, 662}, L"返回菜单", Action::kBack}}};
+    default:
+      return {{{{414, 607, 619, 662}, L"暂停", Action::kPause},
+               {{637, 607, 841, 662}, L"重开", Action::kRestart}}};
+  }
+}
+
+class Painter {
+ public:
+  explicit Painter(HDC dc) : dc_(dc) {
+    SetBkMode(dc_, TRANSPARENT);
+    SelectObject(dc_, GetStockObject(DC_BRUSH));
+    SelectObject(dc_, GetStockObject(DC_PEN));
+  }
+
+  void Fill(RECT bounds, COLORREF color) const {
+    SetDCBrushColor(dc_, color);
+    FillRect(dc_, &bounds, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+  }
+
+  void Box(RECT bounds, COLORREF fill, COLORREF edge, int radius = 15) const {
+    SetDCBrushColor(dc_, fill);
+    SetDCPenColor(dc_, edge);
+    RoundRect(dc_, bounds.left, bounds.top, bounds.right, bounds.bottom, radius,
+              radius);
+  }
+
+  void Text(int x, int y, std::wstring_view text, int size, COLORREF color,
+            int weight = FW_NORMAL, bool center = false) const {
+    const HFONT font =
+        CreateFontW(-size, 0, 0, 0, weight, FALSE, FALSE, FALSE,
+                    DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                    CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+    const HGDIOBJ previous = SelectObject(dc_, font);
+    const int count = static_cast<int>(text.size());
+    if (center) {
+      SIZE extent{};
+      GetTextExtentPoint32W(dc_, text.data(), count, &extent);
+      x -= extent.cx / 2;
+    }
+    SetTextColor(dc_, color);
+    TextOutW(dc_, x, y, text.data(), count);
+    SelectObject(dc_, previous);
+    DeleteObject(font);
+  }
+
+ private:
+  HDC dc_;
+};
+
+COLORREF Mix(COLORREF a, COLORREF b, int amount) {
+  const auto channel = [amount](int x, int y) {
+    return (x * (100 - amount) + y * amount) / 100;
+  };
+  return RGB(channel(GetRValue(a), GetRValue(b)),
+             channel(GetGValue(a), GetGValue(b)),
+             channel(GetBValue(a), GetBValue(b)));
+}
+
+void Block(const Painter& p, int x, int y, int size, PieceType type,
+           bool ghost = false) {
+  const COLORREF color = kColors[static_cast<int>(type)];
+  const RECT bounds{x + 2, y + 2, x + size - 1, y + size - 1};
+  if (ghost) {
+    p.Box(bounds, Mix(kWell, color, 12), Mix(kWell, color, 56), 6);
+    return;
+  }
+  p.Box(bounds, color, Mix(color, kInk, 30), 6);
+  p.Fill({x + 5, y + 5, x + size - 4, y + 7}, Mix(color, kInk, 47));
+  p.Fill({x + 5, y + size - 5, x + size - 4, y + size - 3},
+         Mix(color, kWell, 28));
+}
+
+void DrawPiece(const Painter& p, const Piece& piece, int x, int y, int size,
+               bool ghost = false) {
+  for (const Point cell : LocalCells(piece.type, piece.rotation)) {
+    Block(p, x + (piece.x + cell.x) * size, y + (piece.y + cell.y) * size, size,
+          piece.type, ghost);
+  }
+}
+
+void ButtonsFor(const Painter& p, Screen screen) {
+  const auto buttons = Buttons(screen);
+  for (int i = 0; i < 2; ++i) {
+    const Button& button = buttons[i];
+    const bool primary = i == 0;
+    p.Box(button.bounds, primary ? kAccent : kPanel,
+          primary ? kAccent : kBorder);
+    p.Text((button.bounds.left + button.bounds.right) / 2,
+           (button.bounds.top + button.bounds.bottom) / 2 - 12, button.label,
+           19, primary ? kWell : kInk, FW_BOLD, true);
+  }
+}
+
+std::wstring BestValue(const ScoreRecord& score) {
+  return score.status == ScoreStatus::kLoaded ? std::to_wstring(score.value)
+                                              : L"—";
+}
+
+void KeyHint(const Painter& p, int x, int y, std::wstring_view key,
+             std::wstring_view action) {
+  p.Box({x, y, x + 107, y + 29}, kWell, kBorder, 7);
+  p.Text(x + 53, y + 4, key, 15, kAccent, FW_SEMIBOLD, true);
+  p.Text(x + 119, y + 3, action, 17, kInk);
+}
+
+void DrawMenu(const Painter& p, const ScoreRecord& score) {
+  p.Fill({62, 98, 111, 102}, kAccent);
+  p.Text(62, 122, L"俄罗斯方块", 62, kInk, FW_BOLD);
+  p.Text(65, 209, L"消去满行，挑战最高分", 24, kMuted);
+  p.Box({62, 268, 339, 347}, kPanel, kBorder);
+  p.Text(84, 282, L"最高分", 16, kMuted);
+  p.Text(84, 307, BestValue(score), 24, kAccent, FW_BOLD);
+  ButtonsFor(p, Screen::kMenu);
+  p.Text(62, 518, L"Enter 开始   ·   Esc 退出", 17, kMuted);
+  if (score.status == ScoreStatus::kReadError ||
+      score.status == ScoreStatus::kInvalid) {
+    p.Text(62, 554, L"暂时无法读取最高分", 16, kWarm);
+  }
+
+  p.Box({478, 71, 842, 676}, kPanel, kBorder, 23);
+  p.Box({502, 97, 818, 651}, kWell, kBorder, 16);
+  constexpr int kTile = 30;
+  constexpr int kX = 510;
+  constexpr int kY = 105;
+  for (int y = 0; y < 18; ++y) {
+    for (int x = 0; x < 10; ++x) {
+      const int left = kX + x * kTile;
+      const int top = kY + y * kTile;
+      p.Fill({left, top, left + kTile - 1, top + kTile - 1}, kGrid);
+    }
+  }
+  for (const Piece piece :
+       {Piece{PieceType::kT, 0, 3, 3}, Piece{PieceType::kT, 0, 3, 13},
+        Piece{PieceType::kS, 0, 0, 16}, Piece{PieceType::kI, 0, 3, 16},
+        Piece{PieceType::kL, 1, 7, 15}, Piece{PieceType::kO, 0, 1, 14}}) {
+    DrawPiece(p, piece, kX, kY, kTile,
+              piece.type == PieceType::kT && piece.y == 13);
+  }
+}
+
+void DrawBoard(const Painter& p, const Game& game) {
+  p.Box({59, 103, 375, 699}, kPanel, kBorder, 19);
+  p.Fill({kBoardX, kBoardY, kBoardX + Board::kWidth * kBlockSize,
+          kBoardY + Board::kHeight * kBlockSize},
+         kWell);
+  for (int y = 0; y < Board::kHeight; ++y) {
+    for (int x = 0; x < Board::kWidth; ++x) {
+      const int left = kBoardX + x * kBlockSize;
+      const int top = kBoardY + y * kBlockSize;
+      p.Fill({left, top, left + kBlockSize - 1, top + kBlockSize - 1}, kGrid);
+      if (const auto cell = game.board().At(x, y)) {
+        Block(p, left, top, kBlockSize, *cell);
+      }
+    }
+  }
+  if (const auto landing = game.landing_piece()) {
+    DrawPiece(p, *landing, kBoardX, kBoardY, kBlockSize, true);
+    DrawPiece(p, *game.active_piece(), kBoardX, kBoardY, kBlockSize);
+  }
+}
+
+void Metric(const Painter& p, int left, int right, std::wstring_view label,
+            std::wstring_view value) {
+  p.Box({left, 279, right, 360}, kPanel, kBorder);
+  p.Text(left + 17, 295, label, 15, kMuted);
+  p.Text(left + 17, 320, value, value.size() > 10 ? 15 : 25, kInk, FW_BOLD);
+}
+
+void DrawPlay(const Painter& p, Screen screen, const Game& game,
+              const ScoreRecord& score, ScoreSaveError save_error) {
+  p.Text(58, 27, L"俄罗斯方块", 35, kInk, FW_BOLD);
+  p.Fill({59, 82, 841, 83}, kBorder);
+  DrawBoard(p, game);
+  p.Box({414, 103, 588, 260}, kPanel, kBorder);
+  p.Text(434, 122, L"下一块", 16, kMuted);
+  if (screen != Screen::kResult) {
+    const auto cells = LocalCells(game.next_piece(), 0);
+    int left = 3, right = 0, top = 3, bottom = 0;
+    for (const Point cell : cells) {
+      left = std::min(left, cell.x);
+      right = std::max(right, cell.x);
+      top = std::min(top, cell.y);
+      bottom = std::max(bottom, cell.y);
+    }
+    constexpr int kPreviewSize = 24;
+    DrawPiece(p, Piece{game.next_piece(), 0, 0, 0},
+              501 - (left + right + 1) * 12, 195 - (top + bottom + 1) * 12,
+              kPreviewSize);
+  }
+  p.Box({606, 103, 841, 260}, kPanel, kBorder);
+  p.Text(627, 122, screen == Screen::kResult ? L"最终分数" : L"本局分数", 16,
+         kMuted);
+  const auto value = std::to_wstring(game.score());
+  p.Text(627, 153, value, value.size() > 7 ? 23 : 54, kAccent, FW_BOLD);
+  Metric(p, 414, 532, L"等级", std::to_wstring(game.level()));
+  Metric(p, 544, 662, L"消行", std::to_wstring(game.cleared_rows()));
+  Metric(p, 674, 841, L"最高分", BestValue(score));
+
+  p.Box({414, 382, 841, 583}, kPanel, kBorder);
+  p.Text(433, 399, L"键盘操作", 17, kInk, FW_BOLD);
+  KeyHint(p, 432, 438, L"← → / A D", L"移动");
+  KeyHint(p, 635, 438, L"↑ / W", L"旋转");
+  KeyHint(p, 432, 478, L"↓ / S", L"软降");
+  KeyHint(p, 635, 478, L"空格", L"硬降");
+  KeyHint(p, 432, 518, L"P", L"暂停");
+  KeyHint(p, 635, 518, L"Esc", L"返回");
+  ButtonsFor(p, screen);
+
+  if (screen == Screen::kPaused || screen == Screen::kResult) {
+    const bool paused = screen == Screen::kPaused;
+    p.Box({80, 307, 354, 475}, kPanel, kBorder, 19);
+    p.Fill({195, 332, 239, 335}, kAccent);
+    p.Text(217, 354, paused ? L"暂停" : L"本局结束", 34, kInk, FW_BOLD, true);
+    p.Text(217, 416, paused ? L"P  继续游戏" : L"Enter  再来一局", 17, kMuted,
+           FW_NORMAL, true);
+  }
+  if (screen == Screen::kResult && save_error != ScoreSaveError::kNone) {
+    p.Text(414, 684, L"最高分保存失败，原纪录已保留", 16, kWarm);
+  } else if (score.status == ScoreStatus::kReadError ||
+             score.status == ScoreStatus::kInvalid) {
+    p.Text(414, 684, L"暂时无法读取最高分", 16, kWarm);
+  } else {
+    p.Text(414, 684, L"R 重开   ·   Esc 返回菜单", 16, kMuted);
+  }
+}
+
+}  // namespace
+
+void DrawWindow(HDC dc, const Session& session, const ScoreRecord& score,
+                ScoreSaveError save_error) {
+  const Painter painter(dc);
+  painter.Fill({0, 0, kCanvasWidth, kCanvasHeight}, kBackground);
+  if (session.screen() == Screen::kMenu) {
+    DrawMenu(painter, score);
+  } else if (const Game* game = session.game()) {
+    DrawPlay(painter, session.screen(), *game, score, save_error);
+  }
+}
+
+Action ButtonAction(Screen screen, POINT point) {
+  for (const Button& button : Buttons(screen)) {
+    if (PtInRect(&button.bounds, point)) {
+      return button.action;
+    }
+  }
+  return Action::kNone;
+}
+
+}  // namespace tetris
