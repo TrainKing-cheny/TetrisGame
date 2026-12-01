@@ -76,12 +76,20 @@ bool Board::Lock(const Piece& piece) {
 }
 
 int Board::ClearFullRows() {
+  RowMask removed;
+  return ClearFullRows(removed);
+}
+
+int Board::ClearFullRows(RowMask& removed) {
+  removed.reset();
   int write_row = kHeight - 1;
   for (int read_row = kHeight - 1; read_row >= 0; --read_row) {
     const bool full =
         std::all_of(cells_[read_row].begin(), cells_[read_row].end(),
                     [](const Cell& cell) { return cell.has_value(); });
-    if (!full) {
+    if (full) {
+      removed.set(read_row);
+    } else {
       cells_[write_row--] = cells_[read_row];
     }
   }

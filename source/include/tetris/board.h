@@ -2,6 +2,7 @@
 #define SOURCE_INCLUDE_TETRIS_BOARD_H_
 
 #include <array>
+#include <bitset>
 #include <optional>
 
 #include "tetris/tetromino.h"
@@ -16,6 +17,7 @@ class Board {
   using Cell = std::optional<PieceType>;
   using Row = std::array<Cell, kWidth>;
   using Grid = std::array<Row, kHeight>;
+  using RowMask = std::bitset<kHeight>;
 
   Board() = default;
   explicit Board(Grid cells);
@@ -32,6 +34,8 @@ class Board {
   bool Lock(const Piece& piece);
   // Remove all full rows together, preserving the order of surviving rows.
   int ClearFullRows();
+  // Reports original row indices before the board is compacted.
+  int ClearFullRows(RowMask& removed);
 
  private:
   Grid cells_{};

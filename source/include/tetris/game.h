@@ -31,6 +31,7 @@ class Game {
   PieceType next_piece() const { return next_piece_; }
   std::int64_t score() const { return score_; }
   int cleared_rows() const { return cleared_rows_; }
+  Board::RowMask last_cleared_rows() const { return last_cleared_rows_; }
   bool is_over() const { return !active_piece_; }
   int level() const;
   std::chrono::milliseconds drop_interval() const;
@@ -44,6 +45,7 @@ class Game {
   PieceType next_piece_;
   std::int64_t score_ = 0;
   int cleared_rows_ = 0;
+  Board::RowMask last_cleared_rows_;
 };
 
 }  // namespace tetris

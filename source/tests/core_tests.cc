@@ -203,12 +203,17 @@ void ClearSeparatedTop() {
   grid[16][1] = PieceType::kT;
   grid[1][9] = PieceType::kL;
   Board board(grid);
-  REQUIRE(board.ClearFullRows() == 3);
+  Board::RowMask removed;
+  REQUIRE(board.ClearFullRows(removed) == 3);
+  REQUIRE(removed.count() == 3);
+  REQUIRE(removed.test(0) && removed.test(17) && removed.test(19));
   Board::Grid expected{};
   expected[19][5] = PieceType::kO;
   expected[18][1] = PieceType::kT;
   expected[3][9] = PieceType::kL;
   REQUIRE(board.cells() == expected);
+  REQUIRE(board.ClearFullRows(removed) == 0);
+  REQUIRE(removed.none());
 }
 
 void ClearAll() {
@@ -348,6 +353,12 @@ void GameHardDrop() {
   }
   REQUIRE(game.board().cells() == Board::Grid{});
   REQUIRE(game.cleared_rows() == 2);
+  REQUIRE(game.score() == 300);
+  REQUIRE(game.last_cleared_rows().count() == 2);
+  REQUIRE(game.last_cleared_rows().test(18));
+  REQUIRE(game.last_cleared_rows().test(19));
+  REQUIRE(game.HardDrop());
+  REQUIRE(game.last_cleared_rows().none());
   REQUIRE(game.score() == 300);
 }
 

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <exception>
+#include <optional>
 
 #include "gui_view.h"
 #include "tetris/score_storage.h"
@@ -14,6 +15,8 @@ namespace tetris {
 namespace {
 
 constexpr UINT_PTR kDropTimer = 1;
+constexpr UINT_PTR kFeedbackTimer = 2;
+constexpr UINT kFeedbackFrameMs = 24;
 constexpr wchar_t kWindowClass[] = L"CourseTetrisGui";
 
 // Both drawing and hit testing use the same centered, uniformly scaled area.
@@ -122,6 +125,14 @@ class GameWindow {
           Advance(Action::kNone);
           return 0;
         }
+        if (wparam == kFeedbackTimer) {
+          if (feedback_ && Session::Clock::now() - feedback_->started >=
+                               kClearFeedbackDuration) {
+            ClearFeedbackAnimation();
+          }
+          InvalidateRect(window_, nullptr, FALSE);
+          return 0;
+        }
         break;
       case WM_ERASEBKGND:
         return 1;
@@ -142,6 +153,7 @@ class GameWindow {
       }
       case WM_DESTROY:
         KillTimer(window_, kDropTimer);
+        ClearFeedbackAnimation();
         PostQuitMessage(0);
         return 0;
     }
@@ -160,14 +172,35 @@ class GameWindow {
              (canvas.bottom - canvas.top)});
   }
 
+  void ClearFeedbackAnimation() {
+    feedback_.reset();
+    KillTimer(window_, kFeedbackTimer);
+  }
+
   void Advance(Action action) {
     const Screen previous = session_.screen();
-    const bool changed = session_.Advance(action, Session::Clock::now());
-    if (session_.screen() == Screen::kExit) {
+    const auto old_score = session_.game() ? session_.game()->score() : 0;
+    const auto now = Session::Clock::now();
+    const bool changed = session_.Advance(action, now);
+    const Screen screen = session_.screen();
+    if (screen == Screen::kExit) {
       DestroyWindow(window_);
       return;
     }
-    if (previous != Screen::kResult && session_.screen() == Screen::kResult) {
+    const bool new_round =
+        screen == Screen::kRunning &&
+        (action == Action::kRestart || previous != Screen::kRunning);
+    if (new_round || screen == Screen::kMenu || screen == Screen::kPaused) {
+      ClearFeedbackAnimation();
+    }
+    if (const Game* game = session_.game();
+        previous == Screen::kRunning && game && game->score() > old_score) {
+      feedback_ = ClearFeedback{game->last_cleared_rows(),
+                                game->score() - old_score, now};
+      SetTimer(window_, kFeedbackTimer, kFeedbackFrameMs, nullptr);
+    }
+
+    if (previous != Screen::kResult && screen == Screen::kResult) {
       save_error_ = scores_.Update(session_.game()->score());
     }
     if (changed) {
@@ -186,11 +219,23 @@ class GameWindow {
   void Paint(HDC dc) const {
     RECT client{};
     GetClientRect(window_, &client);
-    FillRect(dc, &client, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-
+    const HBRUSH black = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
     const RECT canvas = CanvasRect(window_);
     if (IsRectEmpty(&canvas)) {
+      FillRect(dc, &client, black);
       return;
+    }
+    if (canvas.bottom < client.bottom) {
+      const RECT top{0, 0, client.right, canvas.top};
+      const RECT bottom{0, canvas.bottom, client.right, client.bottom};
+      FillRect(dc, &top, black);
+      FillRect(dc, &bottom, black);
+    }
+    if (canvas.right < client.right) {
+      const RECT left{0, canvas.top, canvas.left, canvas.bottom};
+      const RECT right{canvas.right, canvas.top, client.right, canvas.bottom};
+      FillRect(dc, &left, black);
+      FillRect(dc, &right, black);
     }
     const HDC buffer = CreateCompatibleDC(dc);
     if (!buffer) {
@@ -200,7 +245,8 @@ class GameWindow {
         CreateCompatibleBitmap(dc, kCanvasWidth, kCanvasHeight);
     if (image) {
       const HGDIOBJ previous = SelectObject(buffer, image);
-      DrawWindow(buffer, session_, scores_.record(), save_error_);
+      DrawWindow(buffer, session_, scores_.record(), save_error_,
+                 feedback_ ? &*feedback_ : nullptr);
       SetStretchBltMode(dc, HALFTONE);
       SetBrushOrgEx(dc, 0, 0, nullptr);
       StretchBlt(dc, canvas.left, canvas.top, canvas.right - canvas.left,
@@ -216,6 +262,7 @@ class GameWindow {
   Session session_;
   ScoreStorage scores_;
   ScoreSaveError save_error_ = ScoreSaveError::kNone;
+  std::optional<ClearFeedback> feedback_;
 };
 
 }  // namespace

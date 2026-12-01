@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <string>
 #include <string_view>
 
@@ -186,19 +187,38 @@ void DrawMenu(const Painter& p, const ScoreRecord& score) {
   }
 }
 
-void DrawBoard(const Painter& p, const Game& game) {
+int Fade(std::chrono::milliseconds age, std::chrono::milliseconds plateau,
+         std::chrono::milliseconds end) {
+  if (age <= plateau) {
+    return 100;
+  }
+  return static_cast<int>(
+      std::max(end - age, std::chrono::milliseconds{0}).count() * 100 /
+      (end - plateau).count());
+}
+
+void DrawBoard(const Painter& p, const Game& game,
+               const ClearFeedback* feedback, int glow) {
   p.Box({59, 103, 375, 699}, kPanel, kBorder, 19);
   p.Fill({kBoardX, kBoardY, kBoardX + Board::kWidth * kBlockSize,
           kBoardY + Board::kHeight * kBlockSize},
          kWell);
   for (int y = 0; y < Board::kHeight; ++y) {
+    const int top = kBoardY + y * kBlockSize;
+    const bool highlighted = feedback && glow > 0 && feedback->rows.test(y);
+    const COLORREF cell_background =
+        highlighted ? Mix(kGrid, kAccent, glow * 44 / 100) : kGrid;
     for (int x = 0; x < Board::kWidth; ++x) {
       const int left = kBoardX + x * kBlockSize;
-      const int top = kBoardY + y * kBlockSize;
-      p.Fill({left, top, left + kBlockSize - 1, top + kBlockSize - 1}, kGrid);
+      p.Fill({left, top, left + kBlockSize - 1, top + kBlockSize - 1},
+             cell_background);
       if (const auto cell = game.board().At(x, y)) {
         Block(p, left, top, kBlockSize, *cell);
       }
+    }
+    if (highlighted) {
+      p.Fill({kBoardX, top, kBoardX + Board::kWidth * kBlockSize, top + 2},
+             Mix(kWell, kAccent, glow * 84 / 100));
     }
   }
   if (const auto landing = game.landing_piece()) {
@@ -215,10 +235,16 @@ void Metric(const Painter& p, int left, int right, std::wstring_view label,
 }
 
 void DrawPlay(const Painter& p, Screen screen, const Game& game,
-              const ScoreRecord& score, ScoreSaveError save_error) {
+              const ScoreRecord& score, ScoreSaveError save_error,
+              const ClearFeedback* feedback) {
+  using namespace std::chrono_literals;
+  const auto age = feedback
+                       ? std::chrono::duration_cast<std::chrono::milliseconds>(
+                             Session::Clock::now() - feedback->started)
+                       : kClearFeedbackDuration;
   p.Text(58, 27, L"俄罗斯方块", 35, kInk, FW_BOLD);
   p.Fill({59, 82, 841, 83}, kBorder);
-  DrawBoard(p, game);
+  DrawBoard(p, game, feedback, Fade(age, 64ms, kRowHighlightDuration));
   p.Box({414, 103, 588, 260}, kPanel, kBorder);
   p.Text(434, 122, L"下一块", 16, kMuted);
   if (screen != Screen::kResult) {
@@ -240,6 +266,17 @@ void DrawPlay(const Painter& p, Screen screen, const Game& game,
          kMuted);
   const auto value = std::to_wstring(game.score());
   p.Text(627, 153, value, value.size() > 7 ? 23 : 54, kAccent, FW_BOLD);
+  const int strength = Fade(age, 515ms, kClearFeedbackDuration);
+  if (feedback && strength > 0) {
+    p.Box({626, 219, 820, 247}, Mix(kPanel, kAccent, strength * 13 / 100),
+          Mix(kPanel, kAccent, strength * 29 / 100), 8);
+    const auto delta = L"+" + std::to_wstring(feedback->points);
+    p.Text(639, 221, delta, delta.size() > 8 ? 13 : 18,
+           Mix(kPanel, kAccent, strength), FW_BOLD);
+    p.Text(742, 223,
+           L"消除 " + std::to_wstring(feedback->rows.count()) + L" 行", 15,
+           Mix(kPanel, kInk, strength));
+  }
   Metric(p, 414, 532, L"等级", std::to_wstring(game.level()));
   Metric(p, 544, 662, L"消行", std::to_wstring(game.cleared_rows()));
   Metric(p, 674, 841, L"最高分", BestValue(score));
@@ -275,13 +312,13 @@ void DrawPlay(const Painter& p, Screen screen, const Game& game,
 }  // namespace
 
 void DrawWindow(HDC dc, const Session& session, const ScoreRecord& score,
-                ScoreSaveError save_error) {
+                ScoreSaveError save_error, const ClearFeedback* feedback) {
   const Painter painter(dc);
   painter.Fill({0, 0, kCanvasWidth, kCanvasHeight}, kBackground);
   if (session.screen() == Screen::kMenu) {
     DrawMenu(painter, score);
   } else if (const Game* game = session.game()) {
-    DrawPlay(painter, session.screen(), *game, score, save_error);
+    DrawPlay(painter, session.screen(), *game, score, save_error, feedback);
   }
 }
 

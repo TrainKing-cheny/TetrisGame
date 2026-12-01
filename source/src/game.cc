@@ -72,7 +72,7 @@ std::chrono::milliseconds Game::drop_interval() const {
 
 void Game::LockAndSpawn() {
   board_.Lock(*active_piece_);
-  const int cleared = board_.ClearFullRows();
+  const int cleared = board_.ClearFullRows(last_cleared_rows_);
   score_ += kLineScores[cleared] * level();
   cleared_rows_ += cleared;
 
