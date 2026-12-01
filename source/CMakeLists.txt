@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CourseTetris VERSION 0.2.2 LANGUAGES CXX)
+project(CourseTetris VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,7 +38,8 @@ if(WIN32)
   option(COURSETETRIS_BUILD_GUI "Build the Qt Widgets graphical application" ON)
   if(COURSETETRIS_BUILD_GUI)
     find_package(Qt6 REQUIRED COMPONENTS Widgets)
-    qt_add_executable(course_tetris_gui WIN32 src/gui_main.cc src/gui_view.cc)
+    qt_add_executable(course_tetris_gui WIN32
+      src/gui_main.cc src/gui_settings.cc src/gui_view.cc)
     target_link_libraries(course_tetris_gui PRIVATE
       tetris_core tetris_score_storage Qt6::Widgets)
     tetris_warnings(course_tetris_gui)
@@ -58,10 +59,10 @@ if(BUILD_TESTING)
   endforeach()
   foreach(case_name IN ITEMS
       start drop_and_lock hard_drop level_transition line_scores drop_interval
-      spawn_blocked piece_bag)
+      spawn_blocked piece_bag options)
     add_test(NAME game.${case_name} COMMAND tetris_core_tests game_${case_name})
   endforeach()
-  foreach(case_name IN ITEMS pause combined_drop hard_drop restart_exit result)
+  foreach(case_name IN ITEMS pause combined_drop hard_drop restart_exit result options)
     add_test(NAME session.${case_name}
       COMMAND tetris_core_tests session_${case_name})
   endforeach()

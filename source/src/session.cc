@@ -27,7 +27,7 @@ bool Session::Advance(Action action, Clock::time_point now) {
   if ((action == Action::kStart &&
        (screen_ == Screen::kMenu || screen_ == Screen::kResult)) ||
       (action == Action::kRestart && screen_ != Screen::kMenu)) {
-    game_.emplace();
+    game_.emplace(next_game_options_);
     screen_ = Screen::kRunning;
     next_drop_ = now + game_->drop_interval();
     return true;

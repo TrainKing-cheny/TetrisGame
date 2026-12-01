@@ -16,8 +16,10 @@ namespace {
 
 using tetris::Action;
 using tetris::Board;
+using tetris::Difficulty;
 using tetris::Direction;
 using tetris::Game;
+using tetris::GameOptions;
 using tetris::Piece;
 using tetris::PieceType;
 using tetris::Screen;
@@ -277,8 +279,8 @@ void GameStart() {
 }
 
 void GameDropAndLock() {
-  const std::array<PieceType, 3> sequence{
-      PieceType::kI, PieceType::kO, PieceType::kT};
+  const std::array<PieceType, 3> sequence{PieceType::kI, PieceType::kO,
+                                          PieceType::kT};
   int draws = 0;
   Game game([&] { return sequence.at(draws++); });
 
@@ -462,6 +464,61 @@ void GameDropInterval() {
   REQUIRE(game.drop_interval() == std::chrono::milliseconds(100));
 }
 
+void GameOptionsAffectSpeedAndScore() {
+  using std::chrono::milliseconds;
+  const std::array<Difficulty, 5> difficulties = {
+      Difficulty::kBaby, Difficulty::kEasy, Difficulty::kNormal,
+      Difficulty::kHard, Difficulty::kHell,
+  };
+  const std::array<int, 5> start_ms{1600, 1120, 800, 560, 320};
+  const std::array<int, 5> level_two_ms{1480, 1036, 740, 518, 296};
+  const std::array<int, 5> minimum_ms{200, 140, 100, 70, 40};
+  for (int i = 0; i < 5; ++i) {
+    Game game([] { return PieceType::kO; }, {difficulties[i], false});
+    REQUIRE(game.drop_interval() == milliseconds(start_ms[i]));
+    REQUIRE(game.landing_piece());
+    REQUIRE(game.HardDrop());
+    REQUIRE(game.score() == 0);
+    Game clears([] { return PieceType::kO; }, {difficulties[i], false});
+    for (int pair = 0; pair < 5; ++pair) {
+      DropFiveSquares(clears);
+    }
+    REQUIRE(clears.cleared_rows() == 10);
+    REQUIRE(clears.score() == 2250);
+    REQUIRE(clears.drop_interval() == milliseconds(level_two_ms[i]));
+    DropFiveSquares(clears);
+    REQUIRE(clears.score() == 3150);
+    REQUIRE(tetris::DropInterval(difficulties[i], 50) ==
+            milliseconds(minimum_ms[i]));
+  }
+}
+
+void SessionNextGameOptions() {
+  using std::chrono::milliseconds;
+  const Session::Clock::time_point start{};
+  Session session;
+  session.SetNextGameOptions({Difficulty::kHell, false});
+  REQUIRE(session.Advance(Action::kStart, start));
+  REQUIRE(session.next_drop() == start + milliseconds(320));
+  REQUIRE(!session.game()->options().show_landing);
+
+  const auto initial_y = session.game()->active_piece()->y;
+  REQUIRE(!session.Advance(Action::kNone, start + milliseconds(319)));
+  REQUIRE(session.Advance(Action::kNone, start + milliseconds(320)));
+  REQUIRE(session.game()->active_piece()->y == initial_y + 1);
+
+  session.SetNextGameOptions(GameOptions{Difficulty::kBaby, true});
+  REQUIRE(session.Advance(Action::kPause, start + milliseconds(321)));
+  REQUIRE(!session.next_drop());
+  REQUIRE(!session.Advance(Action::kNone, start + milliseconds(5000)));
+  REQUIRE(session.Advance(Action::kPause, start + milliseconds(5000)));
+  REQUIRE(session.next_drop() == start + milliseconds(5320));
+  REQUIRE(!session.game()->options().show_landing);
+  REQUIRE(session.Advance(Action::kRestart, start + milliseconds(5010)));
+  REQUIRE(session.next_drop() == start + milliseconds(6610));
+  REQUIRE(session.game()->options().show_landing);
+}
+
 void GameOver() {
   int draws = 0;
   Game game([&] {
@@ -624,7 +681,7 @@ int main(int argc, char** argv) {
     const char* name;
     void (*run)();
   };
-  const std::array<TestCase, 26> kCases{{
+  const std::array<TestCase, 28> kCases{{
       {"shapes", Shapes},
       {"rotations", Rotations},
       {"boundaries", Boundaries},
@@ -645,8 +702,10 @@ int main(int argc, char** argv) {
       {"game_level_transition", GameLevelTransition},
       {"game_line_scores", GameLineScores},
       {"game_drop_interval", GameDropInterval},
+      {"game_options", GameOptionsAffectSpeedAndScore},
       {"game_spawn_blocked", GameOver},
       {"session_pause", SessionPauseAndResume},
+      {"session_options", SessionNextGameOptions},
       {"session_combined_drop", SessionMergesDrops},
       {"session_hard_drop", SessionHardDrop},
       {"session_restart_exit", SessionRestartAndExit},

@@ -30,11 +30,15 @@ class Session {
   // Applies input and any due drop. Returns whether to redraw the screen.
   bool Advance(Action action, Clock::time_point now);
 
+  // An active game retains the options it started with.
+  void SetNextGameOptions(GameOptions options) { next_game_options_ = options; }
+
   Screen screen() const { return screen_; }
   const Game* game() const { return game_ ? &*game_ : nullptr; }
   std::optional<Clock::time_point> next_drop() const;
 
  private:
+  GameOptions next_game_options_;
   Screen screen_ = Screen::kMenu;
   std::optional<Game> game_;
   Clock::time_point next_drop_{};

@@ -1,8 +1,10 @@
 #include "gui_view.h"
 
+#include <QBrush>
 #include <QColor>
 #include <QFont>
 #include <QFontMetricsF>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QString>
 #include <algorithm>
@@ -33,6 +35,7 @@ constexpr std::array<QColor, 7> kColors = {
 constexpr int kBoardX = 77;
 constexpr int kBoardY = 121;
 constexpr int kBlockSize = 28;
+constexpr QRect kSettingsButton(62, 449, 166, 49);
 
 QRect Bounds(int left, int top, int right, int bottom) {
   return {left, top, right - left, bottom - top};
@@ -47,10 +50,10 @@ struct Button {
 std::array<Button, 2> Buttons(Screen screen) {
   switch (screen) {
     case Screen::kMenu:
-      return {
-          {{Bounds(62, 378, 339, 436), QStringLiteral("开始游戏"),
-            Action::kStart},
-           {Bounds(62, 449, 339, 498), QStringLiteral("退出"), Action::kQuit}}};
+      return {{{Bounds(62, 378, 339, 436), QStringLiteral("开始游戏"),
+                Action::kStart},
+               {Bounds(240, 449, 339, 498), QStringLiteral("退出"),
+                Action::kQuit}}};
     case Screen::kPaused:
       return {
           {{Bounds(414, 607, 619, 662), QStringLiteral("继续"), Action::kPause},
@@ -77,7 +80,8 @@ class Painter {
     painter_.fillRect(bounds, color);
   }
 
-  void Box(QRect bounds, QColor fill, QColor edge, int diameter = 15) const {
+  void Box(QRect bounds, const QBrush& fill, QColor edge,
+           int diameter = 15) const {
     painter_.setBrush(fill);
     painter_.setPen(edge);
     const qreal radius = diameter / 2.0;
@@ -110,11 +114,24 @@ QColor Mix(QColor a, QColor b, int amount) {
 }
 
 void Block(const Painter& p, int x, int y, int size, PieceType type,
-           bool ghost = false) {
+           BlockStyle style, bool ghost = false) {
   const QColor color = kColors[static_cast<int>(type)];
   const QRect bounds = Bounds(x + 2, y + 2, x + size - 1, y + size - 1);
   if (ghost) {
     p.Box(bounds, Mix(kWell, color, 12), Mix(kWell, color, 56), 6);
+    return;
+  }
+  if (style == BlockStyle::kMatte) {
+    p.Box(bounds, Mix(color, kPanel, 22), Mix(color, kInk, 18), 5);
+    return;
+  }
+  if (style == BlockStyle::kGlass) {
+    QLinearGradient fill(bounds.topLeft(), bounds.bottomLeft());
+    fill.setColorAt(0.0, Mix(color, kInk, 67));
+    fill.setColorAt(0.45, Mix(color, kInk, 25));
+    fill.setColorAt(0.5, Mix(color, kWell, 17));
+    fill.setColorAt(1.0, Mix(color, kWell, 43));
+    p.Box(bounds, QBrush(fill), Mix(color, kInk, 49), 9);
     return;
   }
   p.Box(bounds, color, Mix(color, kInk, 30), 6);
@@ -124,22 +141,25 @@ void Block(const Painter& p, int x, int y, int size, PieceType type,
 }
 
 void DrawPiece(const Painter& p, const Piece& piece, int x, int y, int size,
-               bool ghost = false) {
+               BlockStyle style, bool ghost = false) {
   for (const Point cell : LocalCells(piece.type, piece.rotation)) {
     Block(p, x + (piece.x + cell.x) * size, y + (piece.y + cell.y) * size, size,
-          piece.type, ghost);
+          piece.type, style, ghost);
   }
+}
+
+void DrawButton(const Painter& p, QRect bounds, const QString& label,
+                bool primary = false) {
+  p.Box(bounds, primary ? kAccent : kPanel, primary ? kAccent : kBorder);
+  p.Text(bounds.center().x(), bounds.center().y() - 12, label, 19,
+         primary ? kWell : kInk, QFont::Bold, true);
 }
 
 void ButtonsFor(const Painter& p, Screen screen) {
   const auto buttons = Buttons(screen);
   for (int i = 0; i < 2; ++i) {
     const Button& button = buttons[i];
-    const bool primary = i == 0;
-    p.Box(button.bounds, primary ? kAccent : kPanel,
-          primary ? kAccent : kBorder);
-    p.Text(button.bounds.center().x(), button.bounds.center().y() - 12,
-           button.label, 19, primary ? kWell : kInk, QFont::Bold, true);
+    DrawButton(p, button.bounds, button.label, i == 0);
   }
 }
 
@@ -155,7 +175,15 @@ void KeyHint(const Painter& p, int x, int y, const QString& key,
   p.Text(x + 119, y + 3, action, 17, kInk);
 }
 
-void DrawMenu(const Painter& p, const ScoreRecord& score) {
+QString RoundOptionsText(GameOptions options) {
+  return QStringLiteral("%1 · %2").arg(DifficultyName(options.difficulty),
+                                       options.show_landing
+                                           ? QStringLiteral("预测开启")
+                                           : QStringLiteral("无预测 ×1.5"));
+}
+
+void DrawMenu(const Painter& p, const GuiOptions& options,
+              const ScoreRecord& score) {
   p.Fill(Bounds(62, 98, 111, 102), kAccent);
   p.Text(62, 122, QStringLiteral("俄罗斯方块"), 62, kInk, QFont::Bold);
   p.Text(65, 209, QStringLiteral("消去满行，挑战最高分"), 24, kMuted);
@@ -163,10 +191,13 @@ void DrawMenu(const Painter& p, const ScoreRecord& score) {
   p.Text(84, 282, QStringLiteral("最高分"), 16, kMuted);
   p.Text(84, 307, BestValue(score), 24, kAccent, QFont::Bold);
   ButtonsFor(p, Screen::kMenu);
-  p.Text(62, 518, QStringLiteral("Enter 开始   ·   Esc 退出"), 17, kMuted);
+  DrawButton(p, kSettingsButton, QStringLiteral("设置"));
+  p.Text(62, 518, QStringLiteral("Enter 开始  ·  F2 设置  ·  Esc 退出"), 15,
+         kMuted);
+  p.Text(62, 553, RoundOptionsText(options.game), 17, kAccent);
   if (score.status == ScoreStatus::kReadError ||
       score.status == ScoreStatus::kInvalid) {
-    p.Text(62, 554, QStringLiteral("暂时无法读取最高分"), 16, kWarm);
+    p.Text(62, 586, QStringLiteral("暂时无法读取最高分"), 16, kWarm);
   }
 
   p.Box(Bounds(478, 71, 842, 676), kPanel, kBorder, 23);
@@ -185,8 +216,10 @@ void DrawMenu(const Painter& p, const ScoreRecord& score) {
        {Piece{PieceType::kT, 0, 3, 3}, Piece{PieceType::kT, 0, 3, 13},
         Piece{PieceType::kS, 0, 0, 16}, Piece{PieceType::kI, 0, 3, 16},
         Piece{PieceType::kL, 1, 7, 15}, Piece{PieceType::kO, 0, 1, 14}}) {
-    DrawPiece(p, piece, kX, kY, kTile,
-              piece.type == PieceType::kT && piece.y == 13);
+    const bool ghost = piece.type == PieceType::kT && piece.y == 13;
+    if (!ghost || options.game.show_landing) {
+      DrawPiece(p, piece, kX, kY, kTile, options.style, ghost);
+    }
   }
 }
 
@@ -200,7 +233,7 @@ int Fade(std::chrono::milliseconds age, std::chrono::milliseconds plateau,
       (end - plateau).count());
 }
 
-void DrawBoard(const Painter& p, const Game& game,
+void DrawBoard(const Painter& p, const Game& game, BlockStyle style,
                const ClearFeedback* feedback, int glow) {
   p.Box(Bounds(59, 103, 375, 699), kPanel, kBorder, 19);
   p.Fill(Bounds(kBoardX, kBoardY, kBoardX + Board::kWidth * kBlockSize,
@@ -216,7 +249,7 @@ void DrawBoard(const Painter& p, const Game& game,
       p.Fill(Bounds(left, top, left + kBlockSize - 1, top + kBlockSize - 1),
              cell_background);
       if (const auto cell = game.board().At(x, y)) {
-        Block(p, left, top, kBlockSize, *cell);
+        Block(p, left, top, kBlockSize, *cell, style);
       }
     }
     if (highlighted) {
@@ -225,9 +258,13 @@ void DrawBoard(const Painter& p, const Game& game,
           Mix(kWell, kAccent, glow * 84 / 100));
     }
   }
-  if (const auto landing = game.landing_piece()) {
-    DrawPiece(p, *landing, kBoardX, kBoardY, kBlockSize, true);
-    DrawPiece(p, *game.active_piece(), kBoardX, kBoardY, kBlockSize);
+  if (game.options().show_landing) {
+    if (const auto landing = game.landing_piece()) {
+      DrawPiece(p, *landing, kBoardX, kBoardY, kBlockSize, style, true);
+    }
+  }
+  if (const auto& active = game.active_piece()) {
+    DrawPiece(p, *active, kBoardX, kBoardY, kBlockSize, style);
   }
 }
 
@@ -239,15 +276,16 @@ void Metric(const Painter& p, int left, int right, const QString& label,
 }
 
 void DrawPlay(const Painter& p, Screen screen, const Game& game,
-              const ScoreRecord& score, ScoreSaveError save_error,
-              const ClearFeedback* feedback) {
+              BlockStyle style, const ScoreRecord& score,
+              ScoreSaveError save_error, const ClearFeedback* feedback) {
   using std::chrono::milliseconds;
   const auto age = feedback ? std::chrono::duration_cast<milliseconds>(
                                   Session::Clock::now() - feedback->started)
                             : kClearFeedbackDuration;
   p.Text(58, 27, QStringLiteral("俄罗斯方块"), 35, kInk, QFont::Bold);
+  p.Text(676, 37, RoundOptionsText(game.options()), 16, kMuted);
   p.Fill(Bounds(59, 82, 841, 83), kBorder);
-  DrawBoard(p, game, feedback,
+  DrawBoard(p, game, style, feedback,
             Fade(age, milliseconds{64}, kRowHighlightDuration));
   p.Box(Bounds(414, 103, 588, 260), kPanel, kBorder);
   p.Text(434, 122, QStringLiteral("下一块"), 16, kMuted);
@@ -263,7 +301,7 @@ void DrawPlay(const Painter& p, Screen screen, const Game& game,
     constexpr int kPreviewSize = 24;
     DrawPiece(p, Piece{game.next_piece(), 0, 0, 0},
               501 - (left + right + 1) * 12, 195 - (top + bottom + 1) * 12,
-              kPreviewSize);
+              kPreviewSize, style);
   }
   p.Box(Bounds(606, 103, 841, 260), kPanel, kBorder);
   p.Text(627, 122,
@@ -322,14 +360,15 @@ void DrawPlay(const Painter& p, Screen screen, const Game& game,
 }  // namespace
 
 void DrawWindow(QPainter& target, const Session& session,
-                const ScoreRecord& score, ScoreSaveError save_error,
-                const ClearFeedback* feedback) {
+                const GuiOptions& options, const ScoreRecord& score,
+                ScoreSaveError save_error, const ClearFeedback* feedback) {
   const Painter painter(target);
   painter.Fill(Bounds(0, 0, kCanvasWidth, kCanvasHeight), kBackground);
   if (session.screen() == Screen::kMenu) {
-    DrawMenu(painter, score);
+    DrawMenu(painter, options, score);
   } else if (const Game* game = session.game()) {
-    DrawPlay(painter, session.screen(), *game, score, save_error, feedback);
+    DrawPlay(painter, session.screen(), *game, options.style, score, save_error,
+             feedback);
   }
 }
 
@@ -340,6 +379,22 @@ Action ButtonAction(Screen screen, QPoint point) {
     }
   }
   return Action::kNone;
+}
+
+bool IsSettingsButton(Screen screen, QPoint point) {
+  return screen == Screen::kMenu && kSettingsButton.contains(point);
+}
+
+QPixmap StylePreview(BlockStyle style, qreal device_pixel_ratio) {
+  QPixmap preview((QSizeF(260, 80) * device_pixel_ratio).toSize());
+  preview.setDevicePixelRatio(device_pixel_ratio);
+  preview.fill(kWell);
+  QPainter target(&preview);
+  target.setRenderHint(QPainter::Antialiasing);
+  const Painter painter(target);
+  DrawPiece(painter, Piece{PieceType::kI, 0, 0, 0}, 23, 16, 24, style);
+  DrawPiece(painter, Piece{PieceType::kT, 0, 0, 0}, 157, 16, 24, style);
+  return preview;
 }
 
 }  // namespace tetris

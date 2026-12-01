@@ -11,6 +11,7 @@
 #include <exception>
 #include <optional>
 
+#include "gui_settings.h"
 #include "gui_view.h"
 #include "tetris/score_storage.h"
 #include "tetris/session.h"
@@ -70,6 +71,7 @@ class GameWindow : public QWidget {
         QSize(kCanvasWidth, kCanvasHeight).boundedTo(work_area.size() * 0.9));
     QWidget::move(work_area.center() - rect().center());
 
+    session_.SetNextGameOptions(options_.game);
     drop_timer_.setSingleShot(true);
     drop_timer_.setTimerType(Qt::PreciseTimer);
     connect(&drop_timer_, &QTimer::timeout, this,
@@ -86,6 +88,12 @@ class GameWindow : public QWidget {
 
  protected:
   void keyPressEvent(QKeyEvent* event) override {
+    if (event->key() == Qt::Key_F2 && session_.screen() == Screen::kMenu) {
+      if (!event->isAutoRepeat()) {
+        OpenSettings();
+      }
+      return;
+    }
     const Action action = KeyAction(event->key());
     if (action == Action::kNone) {
       QWidget::keyPressEvent(event);
@@ -97,18 +105,24 @@ class GameWindow : public QWidget {
   }
 
   void mouseReleaseEvent(QMouseEvent* event) override {
-    if (event->button() == Qt::LeftButton) {
-      const Action action = HitTest(event->position());
-      if (action != Action::kNone) {
-        Advance(action);
-      }
+    if (event->button() != Qt::LeftButton) {
+      return;
+    }
+    const QPoint point = CanvasPoint(event->position());
+    if (IsSettingsButton(session_.screen(), point)) {
+      OpenSettings();
+    } else if (const Action action = ButtonAction(session_.screen(), point);
+               action != Action::kNone) {
+      Advance(action);
     }
   }
 
   void mouseMoveEvent(QMouseEvent* event) override {
-    setCursor(HitTest(event->position()) == Action::kNone
-                  ? Qt::ArrowCursor
-                  : Qt::PointingHandCursor);
+    const QPoint point = CanvasPoint(event->position());
+    const Screen screen = session_.screen();
+    const bool on_button = IsSettingsButton(screen, point) ||
+                           ButtonAction(screen, point) != Action::kNone;
+    setCursor(on_button ? Qt::PointingHandCursor : Qt::ArrowCursor);
   }
 
   void paintEvent(QPaintEvent*) override {
@@ -119,7 +133,7 @@ class GameWindow : public QWidget {
     const qreal scale = canvas.width() / kCanvasWidth;
     painter.scale(scale, scale);
     painter.setRenderHint(QPainter::Antialiasing);
-    DrawWindow(painter, session_, scores_.record(), save_error_,
+    DrawWindow(painter, session_, options_, scores_.record(), save_error_,
                feedback_ ? &*feedback_ : nullptr);
   }
 
@@ -132,15 +146,26 @@ class GameWindow : public QWidget {
             canvas.width(), canvas.height()};
   }
 
-  Action HitTest(QPointF point) const {
+  QPoint CanvasPoint(QPointF point) const {
     const QRectF canvas = CanvasRect();
-    if (!canvas.contains(point)) {
-      return Action::kNone;
-    }
     const QPointF logical =
         (point - canvas.topLeft()) * (kCanvasWidth / canvas.width());
-    return ButtonAction(session_.screen(), {static_cast<int>(logical.x()),
-                                            static_cast<int>(logical.y())});
+    return {static_cast<int>(logical.x()), static_cast<int>(logical.y())};
+  }
+
+  void OpenSettings() {
+    auto* dialog = new SettingsDialog(this, options_);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog] {
+      options_ = dialog->options();
+      session_.SetNextGameOptions(options_.game);
+      update();
+      if (!SaveGuiOptions(options_)) {
+        QMessageBox::warning(this, QStringLiteral("游戏设置"),
+                             QStringLiteral("设置已应用，无法保存到本机。"));
+      }
+    });
+    dialog->open();
   }
 
   void ClearFeedbackAnimation() {
@@ -187,6 +212,7 @@ class GameWindow : public QWidget {
     }
   }
 
+  GuiOptions options_ = LoadGuiOptions();
   Session session_;
   ScoreStorage scores_;
   ScoreSaveError save_error_ = ScoreSaveError::kNone;

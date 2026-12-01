@@ -13,6 +13,7 @@ namespace tetris {
 namespace {
 
 constexpr std::array<std::int64_t, 5> kLineScores{0, 100, 300, 500, 800};
+constexpr std::array<int, 5> kDropIntervalPercent{200, 140, 100, 70, 40};
 constexpr int kRowsPerLevel = 10;
 constexpr std::chrono::milliseconds kInitialDropInterval{800};
 constexpr std::chrono::milliseconds kDropIntervalStep{60};
@@ -20,10 +21,20 @@ constexpr std::chrono::milliseconds kMinimumDropInterval{100};
 
 }  // namespace
 
-Game::Game() : Game(PieceBag(std::random_device{}())) {}
+std::chrono::milliseconds DropInterval(Difficulty difficulty, int level) {
+  const auto normal_interval =
+      std::max(kMinimumDropInterval,
+               kInitialDropInterval - kDropIntervalStep * (level - 1));
+  return normal_interval * kDropIntervalPercent[static_cast<int>(difficulty)] /
+         100;
+}
 
-Game::Game(PieceSource draw_piece)
-    : draw_piece_(std::move(draw_piece)),
+Game::Game(GameOptions options)
+    : Game(PieceBag(std::random_device()()), options) {}
+
+Game::Game(PieceSource draw_piece, GameOptions options)
+    : options_(options),
+      draw_piece_(std::move(draw_piece)),
       active_piece_(Piece{draw_piece_()}),
       next_piece_(draw_piece_()) {}
 
@@ -66,14 +77,14 @@ bool Game::HardDrop() {
 int Game::level() const { return 1 + cleared_rows_ / kRowsPerLevel; }
 
 std::chrono::milliseconds Game::drop_interval() const {
-  return std::max(kMinimumDropInterval,
-                  kInitialDropInterval - kDropIntervalStep * (level() - 1));
+  return DropInterval(options_.difficulty, level());
 }
 
 void Game::LockAndSpawn() {
   board_.Lock(*active_piece_);
   const int cleared = board_.ClearFullRows(last_cleared_rows_);
-  score_ += kLineScores[cleared] * level();
+  const auto points = kLineScores[cleared] * level();
+  score_ += options_.show_landing ? points : points * 3 / 2;
   cleared_rows_ += cleared;
 
   const Piece incoming{next_piece_};

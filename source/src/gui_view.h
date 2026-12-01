@@ -2,10 +2,12 @@
 #define SOURCE_SRC_GUI_VIEW_H_
 
 #include <QPainter>
+#include <QPixmap>
 #include <QPoint>
 #include <chrono>
 #include <cstdint>
 
+#include "gui_settings.h"
 #include "tetris/board.h"
 #include "tetris/score_storage.h"
 #include "tetris/session.h"
@@ -24,9 +26,11 @@ struct ClearFeedback {
 };
 
 void DrawWindow(QPainter& painter, const Session& session,
-                const ScoreRecord& score, ScoreSaveError save_error,
-                const ClearFeedback* feedback);
+                const GuiOptions& options, const ScoreRecord& score,
+                ScoreSaveError save_error, const ClearFeedback* feedback);
 Action ButtonAction(Screen screen, QPoint point);
+bool IsSettingsButton(Screen screen, QPoint point);
+QPixmap StylePreview(BlockStyle style, qreal device_pixel_ratio);
 
 }  // namespace tetris
 
