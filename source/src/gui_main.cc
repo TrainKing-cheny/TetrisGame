@@ -1,13 +1,17 @@
 #include <QApplication>
+#include <QGraphicsScene>
+#include <QGraphicsView>
 #include <QKeyEvent>
 #include <QMessageBox>
-#include <QMouseEvent>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QScreen>
+#include <QStyle>
 #include <QTimer>
 #include <QWidget>
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <exception>
 #include <optional>
 
@@ -15,11 +19,22 @@
 #include "gui_view.h"
 #include "tetris/score_storage.h"
 #include "tetris/session.h"
+#include "ui_game_window.h"
 
 namespace tetris {
 namespace {
 
+using std::chrono::milliseconds;
+
 constexpr int kFeedbackFrameMs = 24;
+constexpr milliseconds kRowHighlightDuration{340};
+constexpr milliseconds kClearFeedbackDuration{850};
+
+struct ClearFeedback {
+  Board::RowMask rows;
+  std::int64_t points;
+  Session::Clock::time_point started;
+};
 
 Action KeyAction(int key) {
   switch (key) {
@@ -58,18 +73,80 @@ bool Repeats(Action action) {
          action == Action::kRotate || action == Action::kDown;
 }
 
-class GameWindow : public QWidget {
+QString BestValue(const ScoreRecord& score) {
+  return score.status == ScoreStatus::kLoaded ? QString::number(score.value)
+                                              : QStringLiteral("—");
+}
+
+bool ScoreReadFailed(const ScoreRecord& score) {
+  return score.status == ScoreStatus::kReadError ||
+         score.status == ScoreStatus::kInvalid;
+}
+
+QString RoundOptionsText(GameOptions options) {
+  const QString landing = options.show_landing ? QStringLiteral("预测开启")
+                                               : QStringLiteral("无预测 ×1.5");
+  return QStringLiteral("%1 · %2").arg(DifficultyName(options.difficulty),
+                                       landing);
+}
+
+void SetNumberText(QLabel* label, const QString& value, qsizetype limit) {
+  const bool compact = value.size() > limit;
+  if (label->property("compact").toBool() != compact) {
+    label->setProperty("compact", compact);
+    label->style()->unpolish(label);
+    label->style()->polish(label);
+  }
+  label->setText(value);
+}
+
+int Fade(milliseconds age, milliseconds plateau, milliseconds end) {
+  if (age <= plateau) {
+    return 100;
+  }
+  return static_cast<int>(std::max(end - age, milliseconds{0}).count() * 100 /
+                          (end - plateau).count());
+}
+
+class GameWindow : public QGraphicsView {
  public:
   GameWindow() {
-    setWindowTitle(QStringLiteral("俄罗斯方块"));
+    // Keep the Designer form's proportions when the desktop window is resized.
+    auto* form = new QWidget;
+    ui_.setupUi(form);
+    bonus_panel_style_ = ui_.bonusPanel->styleSheet();
+    ui_.bonusPanel->hide();
+
+    const QSize canvas_size = form->size();
+    scene_.addWidget(form);
+    scene_.setSceneRect(QRectF(QPointF(), canvas_size));
+    setWindowTitle(form->windowTitle());
+    setFrameShape(QFrame::NoFrame);
     setMinimumSize(600, 520);
-    setFocusPolicy(Qt::StrongFocus);
-    setMouseTracking(true);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setBackgroundBrush(Qt::black);
+    setRenderHint(QPainter::SmoothPixmapTransform);
+    setScene(&scene_);
 
     const QRect work_area = screen()->availableGeometry();
-    resize(
-        QSize(kCanvasWidth, kCanvasHeight).boundedTo(work_area.size() * 0.9));
+    resize(canvas_size.boundedTo(work_area.size() * 0.9));
     QWidget::move(work_area.center() - rect().center());
+
+    connect(ui_.startButton, &QPushButton::clicked, this,
+            [this] { Advance(Action::kStart); });
+    connect(ui_.settingsButton, &QPushButton::clicked, this,
+            &GameWindow::OpenSettings);
+    connect(ui_.exitButton, &QPushButton::clicked, this,
+            [this] { Advance(Action::kQuit); });
+    connect(ui_.primaryPlayButton, &QPushButton::clicked, this, [this] {
+      Advance(session_.screen() == Screen::kResult ? Action::kStart
+                                                   : Action::kPause);
+    });
+    connect(ui_.secondaryPlayButton, &QPushButton::clicked, this, [this] {
+      Advance(session_.screen() == Screen::kRunning ? Action::kRestart
+                                                    : Action::kBack);
+    });
 
     session_.SetNextGameOptions(options_.game);
     drop_timer_.setSingleShot(true);
@@ -82,8 +159,9 @@ class GameWindow : public QWidget {
           kClearFeedbackDuration) {
         ClearFeedbackAnimation();
       }
-      update();
+      RefreshBoard(*session_.game());
     });
+    RefreshView();
   }
 
  protected:
@@ -96,7 +174,7 @@ class GameWindow : public QWidget {
     }
     const Action action = KeyAction(event->key());
     if (action == Action::kNone) {
-      QWidget::keyPressEvent(event);
+      QGraphicsView::keyPressEvent(event);
       return;
     }
     if (!event->isAutoRepeat() || Repeats(action)) {
@@ -104,53 +182,120 @@ class GameWindow : public QWidget {
     }
   }
 
-  void mouseReleaseEvent(QMouseEvent* event) override {
-    if (event->button() != Qt::LeftButton) {
+  void resizeEvent(QResizeEvent* event) override {
+    QGraphicsView::resizeEvent(event);
+    const QRectF canvas = sceneRect();
+    if (canvas.isEmpty()) {
       return;
     }
-    const QPoint point = CanvasPoint(event->position());
-    if (IsSettingsButton(session_.screen(), point)) {
-      OpenSettings();
-    } else if (const Action action = ButtonAction(session_.screen(), point);
-               action != Action::kNone) {
-      Advance(action);
-    }
-  }
-
-  void mouseMoveEvent(QMouseEvent* event) override {
-    const QPoint point = CanvasPoint(event->position());
-    const Screen screen = session_.screen();
-    const bool on_button = IsSettingsButton(screen, point) ||
-                           ButtonAction(screen, point) != Action::kNone;
-    setCursor(on_button ? Qt::PointingHandCursor : Qt::ArrowCursor);
-  }
-
-  void paintEvent(QPaintEvent*) override {
-    QPainter painter(this);
-    painter.fillRect(rect(), Qt::black);
-    const QRectF canvas = CanvasRect();
-    painter.translate(canvas.topLeft());
-    const qreal scale = canvas.width() / kCanvasWidth;
-    painter.scale(scale, scale);
-    painter.setRenderHint(QPainter::Antialiasing);
-    DrawWindow(painter, session_, options_, scores_.record(), save_error_,
-               feedback_ ? &*feedback_ : nullptr);
+    const qreal scale = std::min(viewport()->width() / canvas.width(),
+                                 viewport()->height() / canvas.height());
+    setTransform(QTransform::fromScale(scale, scale));
+    RefreshView();
   }
 
  private:
-  // Drawing and hit testing share the same centered, uniformly scaled area.
-  QRectF CanvasRect() const {
-    const QSizeF canvas =
-        QSizeF(kCanvasWidth, kCanvasHeight).scaled(size(), Qt::KeepAspectRatio);
-    return {(width() - canvas.width()) / 2, (height() - canvas.height()) / 2,
-            canvas.width(), canvas.height()};
+  qreal PixelRatio() const {
+    return std::max(1.0, devicePixelRatioF() * transform().m11());
   }
 
-  QPoint CanvasPoint(QPointF point) const {
-    const QRectF canvas = CanvasRect();
-    const QPointF logical =
-        (point - canvas.topLeft()) * (kCanvasWidth / canvas.width());
-    return {static_cast<int>(logical.x()), static_cast<int>(logical.y())};
+  void RefreshBoard(const Game& game) {
+    const auto age = feedback_ ? std::chrono::duration_cast<milliseconds>(
+                                     Session::Clock::now() - feedback_->started)
+                               : kClearFeedbackDuration;
+    const auto rows = feedback_ ? feedback_->rows : Board::RowMask{};
+    const int glow = Fade(age, milliseconds{64}, kRowHighlightDuration);
+    ui_.boardView->setPixmap(BoardImage(ui_.boardView->size(), PixelRatio(),
+                                        game, options_.style, rows, glow));
+
+    RefreshBonus(Fade(age, milliseconds{515}, kClearFeedbackDuration), rows);
+  }
+
+  void RefreshBonus(int strength, const Board::RowMask& rows) {
+    const bool visible = feedback_ && strength > 0;
+    ui_.bonusPanel->setVisible(visible);
+    if (!visible) {
+      return;
+    }
+    SetNumberText(ui_.bonusPoints,
+                  QStringLiteral("+") + QString::number(feedback_->points), 8);
+    ui_.bonusRows->setText(QStringLiteral("消除 %1 行").arg(rows.count()));
+
+    if (strength != bonus_strength_) {
+      bonus_strength_ = strength;
+      const int alpha = strength * 255 / 100;
+      ui_.bonusPanel->setStyleSheet(
+          bonus_panel_style_ +
+          QStringLiteral(
+              "QFrame#bonusPanel { background-color: rgba(34, 61, 70, %1);"
+              "border-color: rgba(49, 94, 94, %1); }")
+              .arg(alpha));
+      ui_.bonusPoints->setStyleSheet(
+          QStringLiteral("color: rgba(116, 239, 205, %1);").arg(alpha));
+      ui_.bonusRows->setStyleSheet(
+          QStringLiteral("color: rgba(234, 244, 250, %1);").arg(alpha));
+    }
+  }
+
+  void RefreshView() {
+    const Screen screen = session_.screen();
+    if (screen == Screen::kExit) {
+      return;
+    }
+    const ScoreRecord& score = scores_.record();
+    const QString best = BestValue(score);
+    if (screen == Screen::kMenu) {
+      ui_.pages->setCurrentWidget(ui_.menuPage);
+      SetNumberText(ui_.menuRecordValue, best, 14);
+      ui_.menuModeValue->setText(RoundOptionsText(options_.game));
+      ui_.menuErrorValue->setText(ScoreReadFailed(score)
+                                      ? QStringLiteral("暂时无法读取最高分")
+                                      : QString());
+      ui_.menuBoard->setPixmap(
+          MenuBoardImage(ui_.menuBoard->size(), PixelRatio(), options_));
+      return;
+    }
+
+    const Game& game = *session_.game();
+    const bool running = screen == Screen::kRunning;
+    const bool paused = screen == Screen::kPaused;
+    const bool result = screen == Screen::kResult;
+    ui_.pages->setCurrentWidget(ui_.playPage);
+    ui_.playModeValue->setText(RoundOptionsText(game.options()));
+    ui_.scoreTitle->setText(result ? QStringLiteral("最终分数")
+                                   : QStringLiteral("本局分数"));
+    SetNumberText(ui_.scoreValue, QString::number(game.score()), 7);
+    ui_.levelValue->setText(QString::number(game.level()));
+    ui_.linesValue->setText(QString::number(game.cleared_rows()));
+    SetNumberText(ui_.recordValue, best, 8);
+    if (result) {
+      ui_.nextView->clear();
+    } else {
+      ui_.nextView->setPixmap(NextPieceImage(ui_.nextView->size(), PixelRatio(),
+                                             game.next_piece(),
+                                             options_.style));
+    }
+
+    ui_.primaryPlayButton->setText(running  ? QStringLiteral("暂停")
+                                   : paused ? QStringLiteral("继续")
+                                            : QStringLiteral("再来一局"));
+    ui_.secondaryPlayButton->setText(running ? QStringLiteral("重开")
+                                             : QStringLiteral("返回菜单"));
+    ui_.roundOverlay->setVisible(!running);
+    ui_.overlayTitle->setText(paused ? QStringLiteral("暂停")
+                                     : QStringLiteral("本局结束"));
+    ui_.overlayHelp->setText(paused ? QStringLiteral("P  继续游戏")
+                                    : QStringLiteral("Enter  再来一局"));
+
+    QString error;
+    if (result && save_error_ != ScoreSaveError::kNone) {
+      error = QStringLiteral("最高分保存失败，原纪录已保留");
+    } else if (ScoreReadFailed(score)) {
+      error = QStringLiteral("暂时无法读取最高分");
+    }
+    ui_.playHelp->setVisible(error.isEmpty());
+    ui_.playErrorValue->setText(error);
+    RefreshBoard(game);
   }
 
   void OpenSettings() {
@@ -159,7 +304,7 @@ class GameWindow : public QWidget {
     connect(dialog, &QDialog::accepted, this, [this, dialog] {
       options_ = dialog->options();
       session_.SetNextGameOptions(options_.game);
-      update();
+      RefreshView();
       if (!SaveGuiOptions(options_)) {
         QMessageBox::warning(this, QStringLiteral("游戏设置"),
                              QStringLiteral("设置已应用，无法保存到本机。"));
@@ -200,7 +345,7 @@ class GameWindow : public QWidget {
       save_error_ = scores_.Update(session_.game()->score());
     }
     if (changed) {
-      update();
+      RefreshView();
     }
 
     if (const auto deadline = session_.next_drop()) {
@@ -212,6 +357,10 @@ class GameWindow : public QWidget {
     }
   }
 
+  QGraphicsScene scene_;
+  Ui::GameForm ui_;
+  QString bonus_panel_style_;
+  int bonus_strength_ = 0;
   GuiOptions options_ = LoadGuiOptions();
   Session session_;
   ScoreStorage scores_;

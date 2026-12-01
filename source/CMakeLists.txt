@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CourseTetris VERSION 0.3.0 LANGUAGES CXX)
+project(CourseTetris VERSION 0.3.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,7 +39,11 @@ if(WIN32)
   if(COURSETETRIS_BUILD_GUI)
     find_package(Qt6 REQUIRED COMPONENTS Widgets)
     qt_add_executable(course_tetris_gui WIN32
-      src/gui_main.cc src/gui_settings.cc src/gui_view.cc)
+      src/gui_main.cc src/gui_settings.cc src/gui_view.cc
+      ui/game_window.ui ui/settings_dialog.ui)
+    set_target_properties(course_tetris_gui PROPERTIES
+      AUTOUIC ON
+      AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui")
     target_link_libraries(course_tetris_gui PRIVATE
       tetris_core tetris_score_storage Qt6::Widgets)
     tetris_warnings(course_tetris_gui)

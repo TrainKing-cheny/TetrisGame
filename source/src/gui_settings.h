@@ -1,12 +1,11 @@
 #ifndef SOURCE_SRC_GUI_SETTINGS_H_
 #define SOURCE_SRC_GUI_SETTINGS_H_
 
-#include <QButtonGroup>
-#include <QCheckBox>
 #include <QDialog>
 #include <QString>
 
 #include "tetris/game.h"
+#include "ui_settings_dialog.h"
 
 namespace tetris {
 
@@ -27,9 +26,7 @@ class SettingsDialog : public QDialog {
   GuiOptions options() const;
 
  private:
-  QCheckBox* show_landing_;
-  QButtonGroup* difficulties_;
-  QButtonGroup* styles_;
+  Ui::SettingsForm ui_;
 };
 
 }  // namespace tetris

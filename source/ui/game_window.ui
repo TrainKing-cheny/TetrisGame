@@ -1,0 +1,1009 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>GameForm</class>
+ <widget class="QWidget" name="GameForm">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>900</width>
+    <height>744</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>俄罗斯方块</string>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">QWidget#GameForm { background: #0d1621; font-family: "Microsoft YaHei UI"; }
+QLabel { color: #eaf4fa; }
+QFrame[panel="true"] {
+  background: #162332; border: 1px solid #2b3e50; border-radius: 8px;
+}
+QLabel[keyHint="true"] {
+  background: #0a121c; color: #74efcd; border: 1px solid #2b3e50;
+  border-radius: 4px; font-size: 15px; font-weight: 600;
+}
+QPushButton {
+  background: #162332; color: #eaf4fa; border: 1px solid #2b3e50;
+  border-radius: 8px; font-size: 19px; font-weight: bold;
+}
+QPushButton:hover, QPushButton:focus { border-color: #74efcd; }
+QPushButton[primary="true"] { background: #74efcd; color: #0a121c; border-color: #74efcd; }
+QPushButton[primary="true"]:hover, QPushButton[primary="true"]:focus {
+  background: #a0f7dd; border-color: #a0f7dd;
+}
+QPushButton:pressed { background: #2b3e50; color: #eaf4fa; }
+QLabel#scoreValue { font-size: 54px; color: #74efcd; font-weight: bold; }
+QLabel#scoreValue[compact="true"] { font-size: 16px; }
+QLabel#menuRecordValue { font-size: 24px; color: #74efcd; font-weight: bold; }
+QLabel#menuRecordValue[compact="true"] { font-size: 17px; }
+QLabel#recordValue { font-size: 25px; font-weight: bold; }
+QLabel#recordValue[compact="true"] { font-size: 12px; }
+QLabel#bonusPoints { font-size: 18px; color: #74efcd; font-weight: bold; }
+QLabel#bonusPoints[compact="true"] { font-size: 9px; }</string>
+  </property>
+  <layout class="QVBoxLayout" name="windowLayout">
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
+   <item>
+    <widget class="QStackedWidget" name="pages">
+     <property name="currentIndex">
+      <number>0</number>
+     </property>
+     <widget class="QWidget" name="menuPage">
+      <widget class="QFrame" name="menuAccent">
+       <property name="geometry">
+        <rect>
+         <x>62</x>
+         <y>98</y>
+         <width>49</width>
+         <height>4</height>
+        </rect>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">background: #74efcd;</string>
+       </property>
+      </widget>
+      <widget class="QLabel" name="menuTitle">
+       <property name="geometry">
+        <rect>
+         <x>62</x>
+         <y>122</y>
+         <width>400</width>
+         <height>81</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>俄罗斯方块</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 62px; font-weight: bold;</string>
+       </property>
+      </widget>
+      <widget class="QLabel" name="menuSubtitle">
+       <property name="geometry">
+        <rect>
+         <x>65</x>
+         <y>209</y>
+         <width>385</width>
+         <height>32</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>消去满行，挑战最高分</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 24px; color: #9ab1c2;</string>
+       </property>
+      </widget>
+      <widget class="QFrame" name="menuRecordPanel">
+       <property name="geometry">
+        <rect>
+         <x>62</x>
+         <y>268</y>
+         <width>277</width>
+         <height>79</height>
+        </rect>
+       </property>
+       <property name="panel" stdset="0">
+        <bool>true</bool>
+       </property>
+       <widget class="QLabel" name="menuRecordTitle">
+        <property name="geometry">
+         <rect>
+          <x>22</x>
+          <y>14</y>
+          <width>220</width>
+          <height>21</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>最高分</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 16px; color: #9ab1c2;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="menuRecordValue">
+        <property name="geometry">
+         <rect>
+          <x>22</x>
+          <y>39</y>
+          <width>240</width>
+          <height>31</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>—</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 24px; color: #74efcd; font-weight: bold;</string>
+        </property>
+       </widget>
+      </widget>
+      <widget class="QPushButton" name="startButton">
+       <property name="geometry">
+        <rect>
+         <x>62</x>
+         <y>378</y>
+         <width>277</width>
+         <height>58</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>开始游戏</string>
+       </property>
+       <property name="cursor">
+        <cursorShape>PointingHandCursor</cursorShape>
+       </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
+       <property name="primary" stdset="0">
+        <bool>true</bool>
+       </property>
+      </widget>
+      <widget class="QPushButton" name="settingsButton">
+       <property name="geometry">
+        <rect>
+         <x>62</x>
+         <y>449</y>
+         <width>166</width>
+         <height>49</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>设置</string>
+       </property>
+       <property name="cursor">
+        <cursorShape>PointingHandCursor</cursorShape>
+       </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
+      </widget>
+      <widget class="QPushButton" name="exitButton">
+       <property name="geometry">
+        <rect>
+         <x>240</x>
+         <y>449</y>
+         <width>99</width>
+         <height>49</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>退出</string>
+       </property>
+       <property name="cursor">
+        <cursorShape>PointingHandCursor</cursorShape>
+       </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
+      </widget>
+      <widget class="QLabel" name="menuKeyboardHint">
+       <property name="geometry">
+        <rect>
+         <x>62</x>
+         <y>518</y>
+         <width>370</width>
+         <height>22</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>Enter 开始  ·  F2 设置  ·  Esc 退出</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 15px; color: #9ab1c2;</string>
+       </property>
+      </widget>
+      <widget class="QLabel" name="menuModeValue">
+       <property name="geometry">
+        <rect>
+         <x>62</x>
+         <y>553</y>
+         <width>350</width>
+         <height>24</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>普通 · 预测开启</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 17px; color: #74efcd;</string>
+       </property>
+      </widget>
+      <widget class="QLabel" name="menuErrorValue">
+       <property name="geometry">
+        <rect>
+         <x>62</x>
+         <y>586</y>
+         <width>360</width>
+         <height>24</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string> </string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 16px; color: #ffb78b;</string>
+       </property>
+      </widget>
+      <widget class="QLabel" name="menuBoard">
+       <property name="geometry">
+        <rect>
+         <x>478</x>
+         <y>71</y>
+         <width>364</width>
+         <height>605</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>主菜单棋盘示意</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignCenter</set>
+       </property>
+       <property name="accessibleName">
+        <string>主菜单棋盘示意</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color: #9ab1c2;</string>
+       </property>
+      </widget>
+     </widget>
+     <widget class="QWidget" name="playPage">
+      <widget class="QLabel" name="playTitle">
+       <property name="geometry">
+        <rect>
+         <x>58</x>
+         <y>27</y>
+         <width>280</width>
+         <height>47</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>俄罗斯方块</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 35px; font-weight: bold;</string>
+       </property>
+      </widget>
+      <widget class="QLabel" name="playModeValue">
+       <property name="geometry">
+        <rect>
+         <x>598</x>
+         <y>37</y>
+         <width>242</width>
+         <height>25</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>普通 · 预测开启</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 16px; color: #9ab1c2;</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignRight|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+      <widget class="QFrame" name="playDivider">
+       <property name="geometry">
+        <rect>
+         <x>59</x>
+         <y>82</y>
+         <width>782</width>
+         <height>1</height>
+        </rect>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">background: #2b3e50;</string>
+       </property>
+      </widget>
+      <widget class="QLabel" name="boardView">
+       <property name="geometry">
+        <rect>
+         <x>59</x>
+         <y>103</y>
+         <width>316</width>
+         <height>596</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>游戏棋盘</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignCenter</set>
+       </property>
+       <property name="accessibleName">
+        <string>游戏棋盘</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color: #9ab1c2;</string>
+       </property>
+      </widget>
+      <widget class="QFrame" name="nextPanel">
+       <property name="geometry">
+        <rect>
+         <x>414</x>
+         <y>103</y>
+         <width>174</width>
+         <height>157</height>
+        </rect>
+       </property>
+       <property name="panel" stdset="0">
+        <bool>true</bool>
+       </property>
+       <widget class="QLabel" name="nextTitle">
+        <property name="geometry">
+         <rect>
+          <x>20</x>
+          <y>19</y>
+          <width>126</width>
+          <height>21</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>下一块</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 16px; color: #9ab1c2;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="nextView">
+        <property name="geometry">
+         <rect>
+          <x>20</x>
+          <y>44</y>
+          <width>134</width>
+          <height>96</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>下一块预览</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+        <property name="accessibleName">
+         <string>下一块预览</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">color: #9ab1c2;</string>
+        </property>
+       </widget>
+      </widget>
+      <widget class="QFrame" name="scorePanel">
+       <property name="geometry">
+        <rect>
+         <x>606</x>
+         <y>103</y>
+         <width>235</width>
+         <height>157</height>
+        </rect>
+       </property>
+       <property name="panel" stdset="0">
+        <bool>true</bool>
+       </property>
+       <widget class="QLabel" name="scoreTitle">
+        <property name="geometry">
+         <rect>
+          <x>21</x>
+          <y>19</y>
+          <width>194</width>
+          <height>21</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>本局分数</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 16px; color: #9ab1c2;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="scoreValue">
+        <property name="geometry">
+         <rect>
+          <x>21</x>
+          <y>49</y>
+          <width>194</width>
+          <height>66</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>0</string>
+        </property>
+        </widget>
+       <widget class="QFrame" name="bonusPanel">
+        <property name="geometry">
+         <rect>
+          <x>20</x>
+          <y>116</y>
+          <width>194</width>
+          <height>28</height>
+         </rect>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">QFrame#bonusPanel { background: #223d46; border: 1px solid #315e5e; border-radius: 4px; }</string>
+        </property>
+        <widget class="QLabel" name="bonusPoints">
+         <property name="geometry">
+          <rect>
+           <x>13</x>
+           <y>1</y>
+           <width>101</width>
+           <height>25</height>
+          </rect>
+         </property>
+         <property name="text">
+          <string>+100</string>
+         </property>
+         </widget>
+        <widget class="QLabel" name="bonusRows">
+         <property name="geometry">
+          <rect>
+           <x>115</x>
+           <y>1</y>
+           <width>68</width>
+           <height>25</height>
+          </rect>
+         </property>
+         <property name="text">
+          <string>消除 1 行</string>
+         </property>
+         <property name="styleSheet">
+          <string notr="true">font-size: 15px;</string>
+         </property>
+        </widget>
+       </widget>
+      </widget>
+      <widget class="QFrame" name="levelPanel">
+       <property name="geometry">
+        <rect>
+         <x>414</x>
+         <y>279</y>
+         <width>118</width>
+         <height>81</height>
+        </rect>
+       </property>
+       <property name="panel" stdset="0">
+        <bool>true</bool>
+       </property>
+       <widget class="QLabel" name="levelTitle">
+        <property name="geometry">
+         <rect>
+          <x>17</x>
+          <y>16</y>
+          <width>94</width>
+          <height>19</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>等级</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 15px; color: #9ab1c2;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="levelValue">
+        <property name="geometry">
+         <rect>
+          <x>17</x>
+          <y>41</y>
+          <width>94</width>
+          <height>32</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>0</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 25px; font-weight: bold;</string>
+        </property>
+       </widget>
+      </widget>
+      <widget class="QFrame" name="linesPanel">
+       <property name="geometry">
+        <rect>
+         <x>544</x>
+         <y>279</y>
+         <width>118</width>
+         <height>81</height>
+        </rect>
+       </property>
+       <property name="panel" stdset="0">
+        <bool>true</bool>
+       </property>
+       <widget class="QLabel" name="linesTitle">
+        <property name="geometry">
+         <rect>
+          <x>17</x>
+          <y>16</y>
+          <width>94</width>
+          <height>19</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>消行</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 15px; color: #9ab1c2;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="linesValue">
+        <property name="geometry">
+         <rect>
+          <x>17</x>
+          <y>41</y>
+          <width>94</width>
+          <height>32</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>0</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 25px; font-weight: bold;</string>
+        </property>
+       </widget>
+      </widget>
+      <widget class="QFrame" name="recordPanel">
+       <property name="geometry">
+        <rect>
+         <x>674</x>
+         <y>279</y>
+         <width>167</width>
+         <height>81</height>
+        </rect>
+       </property>
+       <property name="panel" stdset="0">
+        <bool>true</bool>
+       </property>
+       <widget class="QLabel" name="recordTitle">
+        <property name="geometry">
+         <rect>
+          <x>17</x>
+          <y>16</y>
+          <width>143</width>
+          <height>19</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>最高分</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 15px; color: #9ab1c2;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="recordValue">
+        <property name="geometry">
+         <rect>
+          <x>17</x>
+          <y>41</y>
+          <width>143</width>
+          <height>32</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>—</string>
+        </property>
+        </widget>
+      </widget>
+      <widget class="QFrame" name="keysPanel">
+       <property name="geometry">
+        <rect>
+         <x>414</x>
+         <y>382</y>
+         <width>427</width>
+         <height>201</height>
+        </rect>
+       </property>
+       <property name="panel" stdset="0">
+        <bool>true</bool>
+       </property>
+       <widget class="QLabel" name="keysTitle">
+        <property name="geometry">
+         <rect>
+          <x>19</x>
+          <y>17</y>
+          <width>190</width>
+          <height>22</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>键盘操作</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 17px; font-weight: bold;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="moveKey">
+        <property name="geometry">
+         <rect>
+          <x>18</x>
+          <y>56</y>
+          <width>107</width>
+          <height>29</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>← → / A D</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+        <property name="keyHint" stdset="0">
+         <bool>true</bool>
+        </property>
+       </widget>
+       <widget class="QLabel" name="moveHelp">
+        <property name="geometry">
+         <rect>
+          <x>137</x>
+          <y>58</y>
+          <width>74</width>
+          <height>25</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>移动</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 17px;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="rotateKey">
+        <property name="geometry">
+         <rect>
+          <x>221</x>
+          <y>56</y>
+          <width>107</width>
+          <height>29</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>↑ / W</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+        <property name="keyHint" stdset="0">
+         <bool>true</bool>
+        </property>
+       </widget>
+       <widget class="QLabel" name="rotateHelp">
+        <property name="geometry">
+         <rect>
+          <x>340</x>
+          <y>58</y>
+          <width>74</width>
+          <height>25</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>旋转</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 17px;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="downKey">
+        <property name="geometry">
+         <rect>
+          <x>18</x>
+          <y>96</y>
+          <width>107</width>
+          <height>29</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>↓ / S</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+        <property name="keyHint" stdset="0">
+         <bool>true</bool>
+        </property>
+       </widget>
+       <widget class="QLabel" name="downHelp">
+        <property name="geometry">
+         <rect>
+          <x>137</x>
+          <y>98</y>
+          <width>74</width>
+          <height>25</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>软降</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 17px;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="dropKey">
+        <property name="geometry">
+         <rect>
+          <x>221</x>
+          <y>96</y>
+          <width>107</width>
+          <height>29</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>空格</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+        <property name="keyHint" stdset="0">
+         <bool>true</bool>
+        </property>
+       </widget>
+       <widget class="QLabel" name="dropHelp">
+        <property name="geometry">
+         <rect>
+          <x>340</x>
+          <y>98</y>
+          <width>74</width>
+          <height>25</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>硬降</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 17px;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="pauseKey">
+        <property name="geometry">
+         <rect>
+          <x>18</x>
+          <y>136</y>
+          <width>107</width>
+          <height>29</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>P</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+        <property name="keyHint" stdset="0">
+         <bool>true</bool>
+        </property>
+       </widget>
+       <widget class="QLabel" name="pauseHelp">
+        <property name="geometry">
+         <rect>
+          <x>137</x>
+          <y>138</y>
+          <width>74</width>
+          <height>25</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>暂停</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 17px;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="backKey">
+        <property name="geometry">
+         <rect>
+          <x>221</x>
+          <y>136</y>
+          <width>107</width>
+          <height>29</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>Esc</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+        <property name="keyHint" stdset="0">
+         <bool>true</bool>
+        </property>
+       </widget>
+       <widget class="QLabel" name="backHelp">
+        <property name="geometry">
+         <rect>
+          <x>340</x>
+          <y>138</y>
+          <width>74</width>
+          <height>25</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>返回</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 17px;</string>
+        </property>
+       </widget>
+      </widget>
+      <widget class="QPushButton" name="primaryPlayButton">
+       <property name="geometry">
+        <rect>
+         <x>414</x>
+         <y>607</y>
+         <width>205</width>
+         <height>55</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>暂停</string>
+       </property>
+       <property name="cursor">
+        <cursorShape>PointingHandCursor</cursorShape>
+       </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
+       <property name="primary" stdset="0">
+        <bool>true</bool>
+       </property>
+      </widget>
+      <widget class="QPushButton" name="secondaryPlayButton">
+       <property name="geometry">
+        <rect>
+         <x>637</x>
+         <y>607</y>
+         <width>204</width>
+         <height>55</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>重开</string>
+       </property>
+       <property name="cursor">
+        <cursorShape>PointingHandCursor</cursorShape>
+       </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
+      </widget>
+      <widget class="QLabel" name="playHelp">
+       <property name="geometry">
+        <rect>
+         <x>414</x>
+         <y>684</y>
+         <width>427</width>
+         <height>23</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>R 重开   ·   Esc 返回菜单</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 16px; color: #9ab1c2;</string>
+       </property>
+      </widget>
+      <widget class="QLabel" name="playErrorValue">
+       <property name="geometry">
+        <rect>
+         <x>414</x>
+         <y>684</y>
+         <width>427</width>
+         <height>23</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string> </string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">font-size: 16px; color: #ffb78b;</string>
+       </property>
+      </widget>
+      <widget class="QFrame" name="roundOverlay">
+       <property name="geometry">
+        <rect>
+         <x>80</x>
+         <y>307</y>
+         <width>274</width>
+         <height>168</height>
+        </rect>
+       </property>
+       <property name="panel" stdset="0">
+        <bool>true</bool>
+       </property>
+       <widget class="QFrame" name="overlayAccent">
+        <property name="geometry">
+         <rect>
+          <x>115</x>
+          <y>25</y>
+          <width>44</width>
+          <height>3</height>
+         </rect>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">background: #74efcd;</string>
+        </property>
+       </widget>
+       <widget class="QLabel" name="overlayTitle">
+        <property name="geometry">
+         <rect>
+          <x>0</x>
+          <y>47</y>
+          <width>274</width>
+          <height>48</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>暂停</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 34px; font-weight: bold;</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+       </widget>
+       <widget class="QLabel" name="overlayHelp">
+        <property name="geometry">
+         <rect>
+          <x>0</x>
+          <y>107</y>
+          <width>274</width>
+          <height>26</height>
+         </rect>
+        </property>
+        <property name="text">
+         <string>P  继续游戏</string>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">font-size: 17px; color: #9ab1c2;</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignCenter</set>
+        </property>
+       </widget>
+      </widget>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources />
+ <connections />
+</ui>

@@ -1,14 +1,9 @@
 #include "gui_settings.h"
 
-#include <QDialogButtonBox>
 #include <QDir>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QPushButton>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStringList>
-#include <QVBoxLayout>
 
 #include "gui_view.h"
 
@@ -19,12 +14,6 @@ const QStringList kDifficultyNames = {
     QStringLiteral("宝宝模式"), QStringLiteral("简单"), QStringLiteral("普通"),
     QStringLiteral("困难"),     QStringLiteral("地狱"),
 };
-const QStringList kStyleNames = {
-    QStringLiteral("经典"),
-    QStringLiteral("磨砂"),
-    QStringLiteral("玻璃"),
-};
-
 QString SettingsPath() {
   QString root = qEnvironmentVariable("LOCALAPPDATA");
   if (!QDir::isAbsolutePath(root)) {
@@ -39,29 +28,6 @@ int ReadChoice(const QSettings& file, const QString& key, int count,
   bool ok;
   const int value = file.value(key).toInt(&ok);
   return ok && value >= 0 && value < count ? value : default_value;
-}
-
-QButtonGroup* AddChoices(QVBoxLayout& layout, const QStringList& labels,
-                         int selected) {
-  auto* row = new QHBoxLayout;
-  row->setSpacing(8);
-  auto* choices = new QButtonGroup(layout.parentWidget());
-  for (int i = 0; i < labels.size(); ++i) {
-    auto* button = new QPushButton(labels.at(i));
-    button->setCheckable(true);
-    button->setAutoDefault(false);
-    choices->addButton(button, i);
-    row->addWidget(button, 1);
-  }
-  choices->button(selected)->setChecked(true);
-  layout.addLayout(row);
-  return choices;
-}
-
-void AddHeading(QVBoxLayout& layout, const QString& text) {
-  auto* heading = new QLabel(text);
-  heading->setObjectName(QStringLiteral("sectionHeading"));
-  layout.addWidget(heading);
 }
 
 }  // namespace
@@ -79,7 +45,8 @@ GuiOptions LoadGuiOptions() {
       ReadChoice(file, QStringLiteral("difficulty"), kDifficultyNames.size(),
                  static_cast<int>(options.game.difficulty)));
   options.style = static_cast<BlockStyle>(
-      ReadChoice(file, QStringLiteral("blockStyle"), kStyleNames.size(),
+      ReadChoice(file, QStringLiteral("blockStyle"),
+                 static_cast<int>(BlockStyle::kGlass) + 1,
                  static_cast<int>(options.style)));
   return options;
 }
@@ -97,92 +64,54 @@ bool SaveGuiOptions(const GuiOptions& options) {
 
 SettingsDialog::SettingsDialog(QWidget* parent, const GuiOptions& options)
     : QDialog(parent) {
-  setWindowTitle(QStringLiteral("游戏设置"));
-  setStyleSheet(QStringLiteral(R"css(
-    QDialog { background: #0d1621; }
-    QLabel, QCheckBox { color: #eaf4fa; font-size: 15px; }
-    QLabel#sectionHeading { font-size: 18px; font-weight: bold; }
-    QLabel#settingHint { color: #9ab1c2; }
-    QCheckBox { spacing: 9px; padding: 4px 0; }
-    QPushButton {
-      color: #eaf4fa; background: #162332; border: 1px solid #2b3e50;
-      border-radius: 7px; padding: 8px 13px; font-size: 15px;
-    }
-    QPushButton:hover, QPushButton:focus { border-color: #74efcd; }
-    QPushButton:checked, QPushButton#saveOptions {
-      color: #0a121c; background: #74efcd; border-color: #74efcd;
-      font-weight: bold;
-    }
-    QPushButton#saveOptions:hover { background: #a0f7dd; }
-  )css"));
+  ui_.setupUi(this);
+  ui_.difficultyChoices->setId(ui_.babyDifficulty,
+                               static_cast<int>(Difficulty::kBaby));
+  ui_.difficultyChoices->setId(ui_.easyDifficulty,
+                               static_cast<int>(Difficulty::kEasy));
+  ui_.difficultyChoices->setId(ui_.normalDifficulty,
+                               static_cast<int>(Difficulty::kNormal));
+  ui_.difficultyChoices->setId(ui_.hardDifficulty,
+                               static_cast<int>(Difficulty::kHard));
+  ui_.difficultyChoices->setId(ui_.hellDifficulty,
+                               static_cast<int>(Difficulty::kHell));
+  ui_.styleChoices->setId(ui_.classicStyle,
+                          static_cast<int>(BlockStyle::kClassic));
+  ui_.styleChoices->setId(ui_.matteStyle, static_cast<int>(BlockStyle::kMatte));
+  ui_.styleChoices->setId(ui_.glassStyle, static_cast<int>(BlockStyle::kGlass));
 
-  auto* layout = new QVBoxLayout(this);
-  layout->setSizeConstraint(QLayout::SetFixedSize);
-  layout->setContentsMargins(24, 21, 24, 21);
-  layout->setSpacing(9);
-  layout->addStrut(500);
+  ui_.showLanding->setChecked(options.game.show_landing);
+  ui_.difficultyChoices->button(static_cast<int>(options.game.difficulty))
+      ->setChecked(true);
+  ui_.styleChoices->button(static_cast<int>(options.style))->setChecked(true);
 
-  show_landing_ = new QCheckBox;
-  show_landing_->setObjectName(QStringLiteral("showLanding"));
-  const auto show_prediction_status = [this](bool enabled) {
-    show_landing_->setText(enabled ? QStringLiteral("落点预测 · 已开启")
-                                   : QStringLiteral("落点预测 · 已关闭"));
+  const auto update_prediction = [this](bool enabled) {
+    ui_.showLanding->setText(enabled ? QStringLiteral("落点预测 · 已开启")
+                                     : QStringLiteral("落点预测 · 已关闭"));
   };
-  connect(show_landing_, &QCheckBox::toggled, this, show_prediction_status);
-  show_landing_->setChecked(options.game.show_landing);
-  show_prediction_status(show_landing_->isChecked());
-  layout->addWidget(show_landing_);
-  auto* bonus = new QLabel(QStringLiteral("关闭预测后，消行得分 ×1.5"));
-  bonus->setObjectName(QStringLiteral("settingHint"));
-  layout->addWidget(bonus);
-
-  layout->addSpacing(10);
-  AddHeading(*layout, QStringLiteral("游戏难度"));
-  difficulties_ = AddChoices(*layout, kDifficultyNames,
-                             static_cast<int>(options.game.difficulty));
-  difficulties_->setObjectName(QStringLiteral("difficultyChoices"));
-  auto* speed = new QLabel;
-  speed->setObjectName(QStringLiteral("settingHint"));
-  layout->addWidget(speed);
-  const auto show_speed = [speed](int choice) {
+  const auto update_speed = [this](int choice) {
     const auto interval = DropInterval(static_cast<Difficulty>(choice), 1);
-    speed->setText(
+    ui_.speedHint->setText(
         QStringLiteral("开局每格 %1 毫秒，升级后加速").arg(interval.count()));
   };
-  connect(difficulties_, &QButtonGroup::idClicked, this, show_speed);
-  show_speed(difficulties_->checkedId());
-
-  layout->addSpacing(10);
-  AddHeading(*layout, QStringLiteral("方块风格"));
-  styles_ = AddChoices(*layout, kStyleNames, static_cast<int>(options.style));
-  styles_->setObjectName(QStringLiteral("styleChoices"));
-  auto* preview = new QLabel;
-  preview->setObjectName(QStringLiteral("stylePreview"));
-  preview->setAccessibleName(QStringLiteral("方块风格预览"));
-  layout->addWidget(preview, 0, Qt::AlignHCenter);
-  const auto show_style = [preview](int choice) {
-    preview->setPixmap(StylePreview(static_cast<BlockStyle>(choice),
-                                    preview->devicePixelRatioF()));
+  const auto update_style = [this](int choice) {
+    ui_.stylePreview->setPixmap(
+        StylePreview(static_cast<BlockStyle>(choice),
+                     ui_.stylePreview->devicePixelRatioF()));
   };
-  connect(styles_, &QButtonGroup::idClicked, this, show_style);
-  show_style(styles_->checkedId());
 
-  layout->addSpacing(6);
-  auto* buttons = new QDialogButtonBox;
-  auto* save = buttons->addButton(QStringLiteral("保存设置"),
-                                  QDialogButtonBox::AcceptRole);
-  save->setObjectName(QStringLiteral("saveOptions"));
-  save->setDefault(true);
-  buttons->addButton(QStringLiteral("取消"), QDialogButtonBox::RejectRole);
-  connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-  connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-  layout->addWidget(buttons);
+  connect(ui_.showLanding, &QCheckBox::toggled, this, update_prediction);
+  connect(ui_.difficultyChoices, &QButtonGroup::idClicked, this, update_speed);
+  connect(ui_.styleChoices, &QButtonGroup::idClicked, this, update_style);
+  update_prediction(ui_.showLanding->isChecked());
+  update_speed(ui_.difficultyChoices->checkedId());
+  update_style(ui_.styleChoices->checkedId());
 }
 
 GuiOptions SettingsDialog::options() const {
-  return {{static_cast<Difficulty>(difficulties_->checkedId()),
-           show_landing_->isChecked()},
-          static_cast<BlockStyle>(styles_->checkedId())};
+  return {{static_cast<Difficulty>(ui_.difficultyChoices->checkedId()),
+           ui_.showLanding->isChecked()},
+          static_cast<BlockStyle>(ui_.styleChoices->checkedId())};
 }
 
 }  // namespace tetris
