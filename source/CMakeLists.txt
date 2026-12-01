@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CourseTetris VERSION 0.2.1 LANGUAGES CXX)
+project(CourseTetris VERSION 0.2.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,12 +35,14 @@ if(WIN32)
   target_link_libraries(course_tetris PRIVATE tetris_core tetris_score_storage)
   tetris_warnings(course_tetris)
 
-  add_executable(course_tetris_gui WIN32 src/gui_main.cc src/gui_view.cc)
-  target_compile_definitions(course_tetris_gui PRIVATE
-    WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
-  target_link_libraries(course_tetris_gui PRIVATE
-    tetris_core tetris_score_storage gdi32 user32)
-  tetris_warnings(course_tetris_gui)
+  option(COURSETETRIS_BUILD_GUI "Build the Qt Widgets graphical application" ON)
+  if(COURSETETRIS_BUILD_GUI)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets)
+    qt_add_executable(course_tetris_gui WIN32 src/gui_main.cc src/gui_view.cc)
+    target_link_libraries(course_tetris_gui PRIVATE
+      tetris_core tetris_score_storage Qt6::Widgets)
+    tetris_warnings(course_tetris_gui)
+  endif()
 endif()
 
 include(CTest)

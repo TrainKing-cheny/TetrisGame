@@ -1,8 +1,8 @@
 #ifndef SOURCE_SRC_GUI_VIEW_H_
 #define SOURCE_SRC_GUI_VIEW_H_
 
-#include <windows.h>
-
+#include <QPainter>
+#include <QPoint>
 #include <chrono>
 #include <cstdint>
 
@@ -23,9 +23,10 @@ struct ClearFeedback {
   Session::Clock::time_point started;
 };
 
-void DrawWindow(HDC dc, const Session& session, const ScoreRecord& score,
-                ScoreSaveError save_error, const ClearFeedback* feedback);
-Action ButtonAction(Screen screen, POINT point);
+void DrawWindow(QPainter& painter, const Session& session,
+                const ScoreRecord& score, ScoreSaveError save_error,
+                const ClearFeedback* feedback);
+Action ButtonAction(Screen screen, QPoint point);
 
 }  // namespace tetris
 

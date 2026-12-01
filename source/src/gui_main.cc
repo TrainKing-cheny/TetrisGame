@@ -1,6 +1,11 @@
-#include <windows.h>
-#include <windowsx.h>
-
+#include <QApplication>
+#include <QKeyEvent>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScreen>
+#include <QTimer>
+#include <QWidget>
 #include <algorithm>
 #include <chrono>
 #include <exception>
@@ -9,172 +14,138 @@
 #include "gui_view.h"
 #include "tetris/score_storage.h"
 #include "tetris/session.h"
-#include "windows_actions.h"
 
 namespace tetris {
 namespace {
 
-constexpr UINT_PTR kDropTimer = 1;
-constexpr UINT_PTR kFeedbackTimer = 2;
-constexpr UINT kFeedbackFrameMs = 24;
-constexpr wchar_t kWindowClass[] = L"CourseTetrisGui";
+constexpr int kFeedbackFrameMs = 24;
 
-// Both drawing and hit testing use the same centered, uniformly scaled area.
-RECT CanvasRect(HWND window) {
-  RECT client{};
-  GetClientRect(window, &client);
-  const double scale =
-      std::min(static_cast<double>(client.right) / kCanvasWidth,
-               static_cast<double>(client.bottom) / kCanvasHeight);
-  const int width = static_cast<int>(kCanvasWidth * scale);
-  const int height = static_cast<int>(kCanvasHeight * scale);
-  const LONG left = (client.right - width) / 2;
-  const LONG top = (client.bottom - height) / 2;
-  return {left, top, left + width, top + height};
+Action KeyAction(int key) {
+  switch (key) {
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+      return Action::kStart;
+    case Qt::Key_Left:
+    case Qt::Key_A:
+      return Action::kLeft;
+    case Qt::Key_Right:
+    case Qt::Key_D:
+      return Action::kRight;
+    case Qt::Key_Up:
+    case Qt::Key_W:
+      return Action::kRotate;
+    case Qt::Key_Down:
+    case Qt::Key_S:
+      return Action::kDown;
+    case Qt::Key_Space:
+      return Action::kHardDrop;
+    case Qt::Key_P:
+      return Action::kPause;
+    case Qt::Key_R:
+      return Action::kRestart;
+    case Qt::Key_Escape:
+      return Action::kBack;
+    case Qt::Key_Q:
+      return Action::kQuit;
+    default:
+      return Action::kNone;
+  }
 }
 
-class GameWindow {
- public:
-  int Run(HINSTANCE instance, int show) {
-    WNDCLASSW window_class{};
-    window_class.style = CS_HREDRAW | CS_VREDRAW;
-    window_class.lpfnWndProc = WindowProc;
-    window_class.hInstance = instance;
-    window_class.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    window_class.lpszClassName = kWindowClass;
-    if (!RegisterClassW(&window_class)) {
-      return 1;
-    }
+bool Repeats(Action action) {
+  return action == Action::kLeft || action == Action::kRight ||
+         action == Action::kRotate || action == Action::kDown;
+}
 
-    RECT work{};
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-    RECT desired{0, 0, kCanvasWidth, kCanvasHeight};
-    constexpr DWORD kStyle = WS_OVERLAPPEDWINDOW;
-    AdjustWindowRect(&desired, kStyle, FALSE);
-    const LONG width =
-        std::min(desired.right - desired.left, work.right - work.left);
-    const LONG height =
-        std::min(desired.bottom - desired.top, work.bottom - work.top);
-    const HWND window =
-        CreateWindowExW(0, kWindowClass, L"俄罗斯方块", kStyle,
-                        work.left + (work.right - work.left - width) / 2,
-                        work.top + (work.bottom - work.top - height) / 2, width,
-                        height, nullptr, nullptr, instance, this);
-    if (!window) {
-      return 1;
+class GameWindow : public QWidget {
+ public:
+  GameWindow() {
+    setWindowTitle(QStringLiteral("俄罗斯方块"));
+    setMinimumSize(600, 520);
+    setFocusPolicy(Qt::StrongFocus);
+    setMouseTracking(true);
+
+    const QRect work_area = screen()->availableGeometry();
+    resize(
+        QSize(kCanvasWidth, kCanvasHeight).boundedTo(work_area.size() * 0.9));
+    QWidget::move(work_area.center() - rect().center());
+
+    drop_timer_.setSingleShot(true);
+    drop_timer_.setTimerType(Qt::PreciseTimer);
+    connect(&drop_timer_, &QTimer::timeout, this,
+            [this] { Advance(Action::kNone); });
+    feedback_timer_.setInterval(kFeedbackFrameMs);
+    connect(&feedback_timer_, &QTimer::timeout, this, [this] {
+      if (Session::Clock::now() - feedback_->started >=
+          kClearFeedbackDuration) {
+        ClearFeedbackAnimation();
+      }
+      update();
+    });
+  }
+
+ protected:
+  void keyPressEvent(QKeyEvent* event) override {
+    const Action action = KeyAction(event->key());
+    if (action == Action::kNone) {
+      QWidget::keyPressEvent(event);
+      return;
     }
-    ShowWindow(window, show);
-    MSG message{};
-    BOOL has_message;
-    while ((has_message = GetMessageW(&message, nullptr, 0, 0)) > 0) {
-      TranslateMessage(&message);
-      DispatchMessageW(&message);
+    if (!event->isAutoRepeat() || Repeats(action)) {
+      Advance(action);
     }
-    return has_message == 0 ? static_cast<int>(message.wParam) : 1;
+  }
+
+  void mouseReleaseEvent(QMouseEvent* event) override {
+    if (event->button() == Qt::LeftButton) {
+      const Action action = HitTest(event->position());
+      if (action != Action::kNone) {
+        Advance(action);
+      }
+    }
+  }
+
+  void mouseMoveEvent(QMouseEvent* event) override {
+    setCursor(HitTest(event->position()) == Action::kNone
+                  ? Qt::ArrowCursor
+                  : Qt::PointingHandCursor);
+  }
+
+  void paintEvent(QPaintEvent*) override {
+    QPainter painter(this);
+    painter.fillRect(rect(), Qt::black);
+    const QRectF canvas = CanvasRect();
+    painter.translate(canvas.topLeft());
+    const qreal scale = canvas.width() / kCanvasWidth;
+    painter.scale(scale, scale);
+    painter.setRenderHint(QPainter::Antialiasing);
+    DrawWindow(painter, session_, scores_.record(), save_error_,
+               feedback_ ? &*feedback_ : nullptr);
   }
 
  private:
-  static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam,
-                                     LPARAM lparam) {
-    if (message == WM_NCCREATE) {
-      const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lparam);
-      auto* self = static_cast<GameWindow*>(create->lpCreateParams);
-      self->window_ = hwnd;
-      SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
-    }
-    auto* self =
-        reinterpret_cast<GameWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    if (self) {
-      return self->Handle(message, wparam, lparam);
-    }
-    return DefWindowProcW(hwnd, message, wparam, lparam);
+  // Drawing and hit testing share the same centered, uniformly scaled area.
+  QRectF CanvasRect() const {
+    const QSizeF canvas =
+        QSizeF(kCanvasWidth, kCanvasHeight).scaled(size(), Qt::KeepAspectRatio);
+    return {(width() - canvas.width()) / 2, (height() - canvas.height()) / 2,
+            canvas.width(), canvas.height()};
   }
 
-  LRESULT Handle(UINT message, WPARAM wparam, LPARAM lparam) {
-    switch (message) {
-      case WM_KEYDOWN: {
-        const Action action = KeyAction(wparam);
-        const bool held = (lparam & (1L << 30)) != 0;
-        if (action != Action::kNone && (!held || Repeats(action))) {
-          Advance(action);
-        }
-        return 0;
-      }
-      case WM_LBUTTONUP: {
-        const Action action =
-            HitTest({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
-        if (action != Action::kNone) {
-          Advance(action);
-        }
-        return 0;
-      }
-      case WM_SETCURSOR: {
-        if (LOWORD(lparam) == HTCLIENT) {
-          POINT point{};
-          GetCursorPos(&point);
-          ScreenToClient(window_, &point);
-          SetCursor(LoadCursorW(
-              nullptr, HitTest(point) == Action::kNone ? IDC_ARROW : IDC_HAND));
-          return TRUE;
-        }
-        break;
-      }
-      case WM_TIMER:
-        if (wparam == kDropTimer) {
-          Advance(Action::kNone);
-          return 0;
-        }
-        if (wparam == kFeedbackTimer) {
-          if (feedback_ && Session::Clock::now() - feedback_->started >=
-                               kClearFeedbackDuration) {
-            ClearFeedbackAnimation();
-          }
-          InvalidateRect(window_, nullptr, FALSE);
-          return 0;
-        }
-        break;
-      case WM_ERASEBKGND:
-        return 1;
-      case WM_PAINT: {
-        PAINTSTRUCT paint{};
-        HDC dc = BeginPaint(window_, &paint);
-        Paint(dc);
-        EndPaint(window_, &paint);
-        return 0;
-      }
-      case WM_PRINTCLIENT:
-        Paint(reinterpret_cast<HDC>(wparam));
-        return 0;
-      case WM_GETMINMAXINFO: {
-        auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
-        limits->ptMinTrackSize = {600, 520};
-        return 0;
-      }
-      case WM_DESTROY:
-        KillTimer(window_, kDropTimer);
-        ClearFeedbackAnimation();
-        PostQuitMessage(0);
-        return 0;
-    }
-    return DefWindowProcW(window_, message, wparam, lparam);
-  }
-
-  Action HitTest(POINT point) const {
-    const RECT canvas = CanvasRect(window_);
-    if (!PtInRect(&canvas, point)) {
+  Action HitTest(QPointF point) const {
+    const QRectF canvas = CanvasRect();
+    if (!canvas.contains(point)) {
       return Action::kNone;
     }
-    return ButtonAction(
-        session_.screen(),
-        {(point.x - canvas.left) * kCanvasWidth / (canvas.right - canvas.left),
-         (point.y - canvas.top) * kCanvasHeight /
-             (canvas.bottom - canvas.top)});
+    const QPointF logical =
+        (point - canvas.topLeft()) * (kCanvasWidth / canvas.width());
+    return ButtonAction(session_.screen(), {static_cast<int>(logical.x()),
+                                            static_cast<int>(logical.y())});
   }
 
   void ClearFeedbackAnimation() {
+    feedback_timer_.stop();
     feedback_.reset();
-    KillTimer(window_, kFeedbackTimer);
   }
 
   void Advance(Action action) {
@@ -184,9 +155,10 @@ class GameWindow {
     const bool changed = session_.Advance(action, now);
     const Screen screen = session_.screen();
     if (screen == Screen::kExit) {
-      DestroyWindow(window_);
+      close();
       return;
     }
+
     const bool new_round =
         screen == Screen::kRunning &&
         (action == Action::kRestart || previous != Screen::kRunning);
@@ -197,84 +169,45 @@ class GameWindow {
         previous == Screen::kRunning && game && game->score() > old_score) {
       feedback_ = ClearFeedback{game->last_cleared_rows(),
                                 game->score() - old_score, now};
-      SetTimer(window_, kFeedbackTimer, kFeedbackFrameMs, nullptr);
+      feedback_timer_.start();
     }
-
     if (previous != Screen::kResult && screen == Screen::kResult) {
       save_error_ = scores_.Update(session_.game()->score());
     }
     if (changed) {
-      InvalidateRect(window_, nullptr, FALSE);
+      update();
     }
+
     if (const auto deadline = session_.next_drop()) {
       const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
           *deadline - Session::Clock::now());
-      SetTimer(window_, kDropTimer,
-               static_cast<UINT>(std::max(remaining.count(), 1LL)), nullptr);
+      drop_timer_.start(std::max(remaining, std::chrono::milliseconds{1}));
     } else {
-      KillTimer(window_, kDropTimer);
+      drop_timer_.stop();
     }
   }
 
-  void Paint(HDC dc) const {
-    RECT client{};
-    GetClientRect(window_, &client);
-    const HBRUSH black = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
-    const RECT canvas = CanvasRect(window_);
-    if (IsRectEmpty(&canvas)) {
-      FillRect(dc, &client, black);
-      return;
-    }
-    if (canvas.bottom < client.bottom) {
-      const RECT top{0, 0, client.right, canvas.top};
-      const RECT bottom{0, canvas.bottom, client.right, client.bottom};
-      FillRect(dc, &top, black);
-      FillRect(dc, &bottom, black);
-    }
-    if (canvas.right < client.right) {
-      const RECT left{0, canvas.top, canvas.left, canvas.bottom};
-      const RECT right{canvas.right, canvas.top, client.right, canvas.bottom};
-      FillRect(dc, &left, black);
-      FillRect(dc, &right, black);
-    }
-    const HDC buffer = CreateCompatibleDC(dc);
-    if (!buffer) {
-      return;
-    }
-    const HBITMAP image =
-        CreateCompatibleBitmap(dc, kCanvasWidth, kCanvasHeight);
-    if (image) {
-      const HGDIOBJ previous = SelectObject(buffer, image);
-      DrawWindow(buffer, session_, scores_.record(), save_error_,
-                 feedback_ ? &*feedback_ : nullptr);
-      SetStretchBltMode(dc, HALFTONE);
-      SetBrushOrgEx(dc, 0, 0, nullptr);
-      StretchBlt(dc, canvas.left, canvas.top, canvas.right - canvas.left,
-                 canvas.bottom - canvas.top, buffer, 0, 0, kCanvasWidth,
-                 kCanvasHeight, SRCCOPY);
-      SelectObject(buffer, previous);
-      DeleteObject(image);
-    }
-    DeleteDC(buffer);
-  }
-
-  HWND window_ = nullptr;
   Session session_;
   ScoreStorage scores_;
   ScoreSaveError save_error_ = ScoreSaveError::kNone;
   std::optional<ClearFeedback> feedback_;
+  QTimer drop_timer_;
+  QTimer feedback_timer_;
 };
 
 }  // namespace
 }  // namespace tetris
 
-int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
-  SetProcessDPIAware();
+int main(int argc, char* argv[]) {
+  QApplication app(argc, argv);
   try {
-    return tetris::GameWindow().Run(instance, show);
+    tetris::GameWindow window;
+    window.show();
+    window.setFocus();
+    return app.exec();
   } catch (const std::exception&) {
-    MessageBoxW(nullptr, L"无法启动俄罗斯方块。", L"俄罗斯方块",
-                MB_OK | MB_ICONERROR);
+    QMessageBox::critical(nullptr, QStringLiteral("俄罗斯方块"),
+                          QStringLiteral("无法启动俄罗斯方块。"));
     return 1;
   }
 }
