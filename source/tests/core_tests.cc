@@ -9,6 +9,7 @@
 
 #include "tetris/board.h"
 #include "tetris/game.h"
+#include "tetris/piece_bag.h"
 #include "tetris/session.h"
 
 namespace {
@@ -350,6 +351,26 @@ void GameHardDrop() {
   REQUIRE(game.score() == 300);
 }
 
+void GamePieceBag() {
+  constexpr std::array<PieceType, 7> kTypes{
+      PieceType::kI, PieceType::kO, PieceType::kT, PieceType::kS,
+      PieceType::kZ, PieceType::kJ, PieceType::kL};
+  auto expected = kTypes;
+  std::sort(expected.begin(), expected.end());
+  tetris::PieceBag bag(42);
+  bool shuffled = false;
+  for (int refill = 0; refill < 16; ++refill) {
+    std::array<PieceType, 7> pieces;
+    for (auto& piece : pieces) {
+      piece = bag();
+    }
+    shuffled |= pieces != kTypes;
+    std::sort(pieces.begin(), pieces.end());
+    REQUIRE(pieces == expected);
+  }
+  REQUIRE(shuffled);
+}
+
 void GameLevelTransition() {
   // Four pairs of rows, then two I pieces and an O for the ninth row.
   Game game([index = 0]() mutable {
@@ -592,7 +613,7 @@ int main(int argc, char** argv) {
     const char* name;
     void (*run)();
   };
-  const std::array<TestCase, 25> kCases{{
+  const std::array<TestCase, 26> kCases{{
       {"shapes", Shapes},
       {"rotations", Rotations},
       {"boundaries", Boundaries},
@@ -609,6 +630,7 @@ int main(int argc, char** argv) {
       {"game_start", GameStart},
       {"game_drop_and_lock", GameDropAndLock},
       {"game_hard_drop", GameHardDrop},
+      {"game_piece_bag", GamePieceBag},
       {"game_level_transition", GameLevelTransition},
       {"game_line_scores", GameLineScores},
       {"game_drop_interval", GameDropInterval},

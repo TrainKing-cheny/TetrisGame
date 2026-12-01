@@ -7,6 +7,8 @@
 #include <random>
 #include <utility>
 
+#include "tetris/piece_bag.h"
+
 namespace tetris {
 namespace {
 
@@ -18,12 +20,7 @@ constexpr std::chrono::milliseconds kMinimumDropInterval{100};
 
 }  // namespace
 
-Game::Game()
-    : Game([engine = std::mt19937{std::random_device{}()}]() mutable {
-        std::uniform_int_distribution<int> draw{
-            static_cast<int>(PieceType::kI), static_cast<int>(PieceType::kL)};
-        return static_cast<PieceType>(draw(engine));
-      }) {}
+Game::Game() : Game(PieceBag(std::random_device{}())) {}
 
 Game::Game(PieceSource draw_piece)
     : draw_piece_(std::move(draw_piece)),

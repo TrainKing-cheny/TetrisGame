@@ -16,6 +16,7 @@ endfunction()
 add_library(tetris_core
   src/board.cc
   src/game.cc
+  src/piece_bag.cc
   src/session.cc
   src/tetromino.cc)
 target_include_directories(tetris_core PUBLIC include)
@@ -47,7 +48,8 @@ if(BUILD_TESTING)
     add_test(NAME core.${case_name} COMMAND tetris_core_tests ${case_name})
   endforeach()
   foreach(case_name IN ITEMS
-      start drop_and_lock hard_drop level_transition line_scores drop_interval spawn_blocked)
+      start drop_and_lock hard_drop level_transition line_scores drop_interval
+      spawn_blocked piece_bag)
     add_test(NAME game.${case_name} COMMAND tetris_core_tests game_${case_name})
   endforeach()
   foreach(case_name IN ITEMS pause combined_drop hard_drop restart_exit result)
