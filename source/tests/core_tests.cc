@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <set>
@@ -519,6 +520,60 @@ void SessionNextGameOptions() {
   REQUIRE(session.game()->options().show_landing);
 }
 
+void SessionSeededGame() {
+  const Session::Clock::time_point now{};
+  Session first;
+  Session second;
+  REQUIRE(first.StartChallenge(0, now));
+  REQUIRE(second.StartChallenge(0, now));
+  REQUIRE(first.challenge_seed() == 0);
+  REQUIRE(!first.StartChallenge(42, now));
+
+  const auto initial = first.game()->active_piece()->type;
+  const auto next = first.game()->next_piece();
+  constexpr std::array<Action, 3> moves{Action::kLeft, Action::kRight,
+                                        Action::kNone};
+  for (int bag = 0; bag < 2; ++bag) {
+    std::set<PieceType> pieces;
+    for (int i = 0; i < 7; ++i) {
+      REQUIRE(first.screen() == Screen::kRunning);
+      REQUIRE(second.screen() == Screen::kRunning);
+      const PieceType type = first.game()->active_piece()->type;
+      REQUIRE(type == second.game()->active_piece()->type);
+      REQUIRE(first.game()->next_piece() == second.game()->next_piece());
+      pieces.insert(type);
+      const Action move = moves[(bag * 7 + i) % moves.size()];
+      for (int step = 0; step < 5; ++step) {
+        first.Advance(move, now);
+        second.Advance(move, now);
+      }
+      REQUIRE(first.Advance(Action::kHardDrop, now));
+      REQUIRE(second.Advance(Action::kHardDrop, now));
+    }
+    REQUIRE(pieces.size() == 7);
+  }
+
+  REQUIRE(first.Advance(Action::kRestart, now));
+  REQUIRE(first.challenge_seed() == 0);
+  REQUIRE(first.game()->active_piece()->type == initial);
+  REQUIRE(first.game()->next_piece() == next);
+  for (int i = 0; i < 20 && first.screen() == Screen::kRunning; ++i) {
+    REQUIRE(first.Advance(Action::kHardDrop, now));
+  }
+  REQUIRE(first.screen() == Screen::kResult);
+  REQUIRE(first.Advance(Action::kStart, now));
+  REQUIRE(first.game()->active_piece()->type == initial);
+  REQUIRE(first.game()->next_piece() == next);
+
+  REQUIRE(first.Advance(Action::kBack, now));
+  REQUIRE(!first.challenge_seed());
+  REQUIRE(first.Advance(Action::kStart, now));
+  REQUIRE(!first.challenge_seed());
+  REQUIRE(first.Advance(Action::kBack, now));
+  REQUIRE(first.StartChallenge(UINT32_MAX, now));
+  REQUIRE(first.challenge_seed() == UINT32_MAX);
+}
+
 void GameOver() {
   int draws = 0;
   Game game([&] {
@@ -681,7 +736,7 @@ int main(int argc, char** argv) {
     const char* name;
     void (*run)();
   };
-  const std::array<TestCase, 28> kCases{{
+  const std::array<TestCase, 29> kCases{{
       {"shapes", Shapes},
       {"rotations", Rotations},
       {"boundaries", Boundaries},
@@ -706,6 +761,7 @@ int main(int argc, char** argv) {
       {"game_spawn_blocked", GameOver},
       {"session_pause", SessionPauseAndResume},
       {"session_options", SessionNextGameOptions},
+      {"session_seeded_game", SessionSeededGame},
       {"session_combined_drop", SessionMergesDrops},
       {"session_hard_drop", SessionHardDrop},
       {"session_restart_exit", SessionRestartAndExit},

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CourseTetris VERSION 0.3.1 LANGUAGES CXX)
+project(CourseTetris VERSION 0.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,7 +40,7 @@ if(WIN32)
     find_package(Qt6 REQUIRED COMPONENTS Widgets)
     qt_add_executable(course_tetris_gui WIN32
       src/gui_main.cc src/gui_settings.cc src/gui_view.cc
-      ui/game_window.ui ui/settings_dialog.ui)
+      ui/game_window.ui ui/settings_dialog.ui ui/seed_dialog.ui)
     set_target_properties(course_tetris_gui PROPERTIES
       AUTOUIC ON
       AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui")
@@ -66,7 +66,8 @@ if(BUILD_TESTING)
       spawn_blocked piece_bag options)
     add_test(NAME game.${case_name} COMMAND tetris_core_tests game_${case_name})
   endforeach()
-  foreach(case_name IN ITEMS pause combined_drop hard_drop restart_exit result options)
+  foreach(case_name IN ITEMS
+      pause combined_drop hard_drop restart_exit result options seeded_game)
     add_test(NAME session.${case_name}
       COMMAND tetris_core_tests session_${case_name})
   endforeach()

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SeedForm</class>
+ <widget class="QDialog" name="SeedForm">
+  <property name="windowTitle">
+   <string>种子挑战</string>
+  </property>
+  <property name="minimumSize">
+   <size><width>438</width><height>0</height></size>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">QDialog#SeedForm { background: #0d1621; color: #eaf4fa; font-family: "Microsoft YaHei UI"; }
+QLabel { color: #eaf4fa; font-size: 14px; }
+QLabel#seedHint, QLabel#scoreHint { color: #9ab1c2; }
+QLineEdit { background: #0a121c; color: #eaf4fa; selection-background-color: #315e5e;
+  border: 1px solid #2b3e50; border-radius: 6px; padding: 7px 10px; font-size: 18px; }
+QLineEdit:focus { border-color: #74efcd; }
+QPushButton { background: #162332; color: #eaf4fa; border: 1px solid #2b3e50;
+  border-radius: 6px; padding: 8px 14px; font-size: 15px; }
+QPushButton:hover, QPushButton:focus { border-color: #74efcd; }
+QPushButton#challengeStartButton { background: #74efcd; color: #0a121c; font-weight: bold; }
+QPushButton#challengeStartButton:disabled { background: #162332; color: #9ab1c2; }</string>
+  </property>
+  <layout class="QVBoxLayout" name="seedLayout">
+   <property name="spacing"><number>12</number></property>
+   <property name="leftMargin"><number>20</number></property>
+   <property name="topMargin"><number>18</number></property>
+   <property name="rightMargin"><number>20</number></property>
+   <property name="bottomMargin"><number>18</number></property>
+   <item>
+    <widget class="QLabel" name="seedHint">
+     <property name="text"><string>输入 0–4294967295，同一种子可复现出块顺序。</string></property>
+     <property name="buddy"><cstring>seedEdit</cstring></property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="inputLayout">
+     <item>
+      <widget class="QLineEdit" name="seedEdit">
+       <property name="accessibleName"><string>挑战种子</string></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="randomButton">
+       <property name="text"><string>随机生成</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="scoreHint">
+     <property name="text"><string>挑战得分单局展示。局内按 R 可挑战同一种子。</string></property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="actionLayout">
+     <item><spacer name="actionSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+     <item>
+      <widget class="QPushButton" name="cancelButton">
+       <property name="text"><string>取消</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="challengeStartButton">
+       <property name="text"><string>开始挑战</string></property>
+       <property name="default"><bool>true</bool></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections>
+  <connection>
+   <sender>challengeStartButton</sender><signal>clicked()</signal>
+   <receiver>SeedForm</receiver><slot>accept()</slot>
+  </connection>
+  <connection>
+   <sender>cancelButton</sender><signal>clicked()</signal>
+   <receiver>SeedForm</receiver><slot>reject()</slot>
+  </connection>
+ </connections>
+</ui>

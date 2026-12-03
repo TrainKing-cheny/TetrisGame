@@ -1,9 +1,14 @@
 #include <QApplication>
+#include <QDialog>
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPainter>
+#include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 #include <QResizeEvent>
 #include <QScreen>
 #include <QStyle>
@@ -20,6 +25,7 @@
 #include "tetris/score_storage.h"
 #include "tetris/session.h"
 #include "ui_game_window.h"
+#include "ui_seed_dialog.h"
 
 namespace tetris {
 namespace {
@@ -135,6 +141,8 @@ class GameWindow : public QGraphicsView {
 
     connect(ui_.startButton, &QPushButton::clicked, this,
             [this] { Advance(Action::kStart); });
+    connect(ui_.challengeButton, &QPushButton::clicked, this,
+            &GameWindow::OpenChallenge);
     connect(ui_.settingsButton, &QPushButton::clicked, this,
             &GameWindow::OpenSettings);
     connect(ui_.exitButton, &QPushButton::clicked, this,
@@ -166,6 +174,12 @@ class GameWindow : public QGraphicsView {
 
  protected:
   void keyPressEvent(QKeyEvent* event) override {
+    if (event->key() == Qt::Key_F3 && session_.screen() == Screen::kMenu) {
+      if (!event->isAutoRepeat()) {
+        OpenChallenge();
+      }
+      return;
+    }
     if (event->key() == Qt::Key_F2 && session_.screen() == Screen::kMenu) {
       if (!event->isAutoRepeat()) {
         OpenSettings();
@@ -261,13 +275,20 @@ class GameWindow : public QGraphicsView {
     const bool paused = screen == Screen::kPaused;
     const bool result = screen == Screen::kResult;
     ui_.pages->setCurrentWidget(ui_.playPage);
-    ui_.playModeValue->setText(RoundOptionsText(game.options()));
+    const auto seed = session_.challenge_seed();
+    const QString mode = RoundOptionsText(game.options());
+    ui_.playModeValue->setText(seed ? QStringLiteral("种子挑战 · %1").arg(mode)
+                                    : mode);
     ui_.scoreTitle->setText(result ? QStringLiteral("最终分数")
                                    : QStringLiteral("本局分数"));
     SetNumberText(ui_.scoreValue, QString::number(game.score()), 7);
     ui_.levelValue->setText(QString::number(game.level()));
     ui_.linesValue->setText(QString::number(game.cleared_rows()));
-    SetNumberText(ui_.recordValue, best, 8);
+    ui_.recordTitle->setText(seed ? QStringLiteral("挑战种子")
+                                  : QStringLiteral("最高分"));
+    ui_.recordValue->setTextInteractionFlags(seed ? Qt::TextSelectableByMouse
+                                                  : Qt::NoTextInteraction);
+    SetNumberText(ui_.recordValue, seed ? QString::number(*seed) : best, 8);
     if (result) {
       ui_.nextView->clear();
     } else {
@@ -276,26 +297,55 @@ class GameWindow : public QGraphicsView {
                                              options_.style));
     }
 
+    const QString replay =
+        seed ? QStringLiteral("再挑战") : QStringLiteral("再来一局");
     ui_.primaryPlayButton->setText(running  ? QStringLiteral("暂停")
                                    : paused ? QStringLiteral("继续")
-                                            : QStringLiteral("再来一局"));
+                                            : replay);
     ui_.secondaryPlayButton->setText(running ? QStringLiteral("重开")
                                              : QStringLiteral("返回菜单"));
     ui_.roundOverlay->setVisible(!running);
     ui_.overlayTitle->setText(paused ? QStringLiteral("暂停")
                                      : QStringLiteral("本局结束"));
     ui_.overlayHelp->setText(paused ? QStringLiteral("P  继续游戏")
-                                    : QStringLiteral("Enter  再来一局"));
+                                    : QStringLiteral("Enter  %1").arg(replay));
 
     QString error;
-    if (result && save_error_ != ScoreSaveError::kNone) {
+    if (!seed && result && save_error_ != ScoreSaveError::kNone) {
       error = QStringLiteral("最高分保存失败，原纪录已保留");
-    } else if (ScoreReadFailed(score)) {
+    } else if (!seed && ScoreReadFailed(score)) {
       error = QStringLiteral("暂时无法读取最高分");
     }
     ui_.playHelp->setVisible(error.isEmpty());
     ui_.playErrorValue->setText(error);
     RefreshBoard(game);
+  }
+
+  void OpenChallenge() {
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    Ui::SeedForm ui;
+    ui.setupUi(dialog);
+
+    auto* seed = ui.seedEdit;
+    seed->setValidator(new QRegularExpressionValidator(
+        QRegularExpression(QStringLiteral("[0-9]{1,10}")), seed));
+    const auto randomize = [seed] {
+      seed->setText(QString::number(QRandomGenerator::global()->generate()));
+      seed->setFocus();
+      seed->selectAll();
+    };
+    connect(ui.randomButton, &QPushButton::clicked, dialog, randomize);
+    connect(seed, &QLineEdit::textChanged, dialog,
+            [seed, start = ui.challengeStartButton](const QString& text) {
+              bool in_range = false;
+              text.toUInt(&in_range);
+              start->setEnabled(seed->hasAcceptableInput() && in_range);
+            });
+    connect(dialog, &QDialog::accepted, this,
+            [this, seed] { Advance(Action::kStart, seed->text().toUInt()); });
+    randomize();
+    dialog->open();
   }
 
   void OpenSettings() {
@@ -318,11 +368,13 @@ class GameWindow : public QGraphicsView {
     feedback_.reset();
   }
 
-  void Advance(Action action) {
+  void Advance(Action action,
+               std::optional<std::uint32_t> seed = std::nullopt) {
     const Screen previous = session_.screen();
     const auto old_score = session_.game() ? session_.game()->score() : 0;
     const auto now = Session::Clock::now();
-    const bool changed = session_.Advance(action, now);
+    const bool changed = seed ? session_.StartChallenge(*seed, now)
+                              : session_.Advance(action, now);
     const Screen screen = session_.screen();
     if (screen == Screen::kExit) {
       close();
@@ -341,7 +393,8 @@ class GameWindow : public QGraphicsView {
                                 game->score() - old_score, now};
       feedback_timer_.start();
     }
-    if (previous != Screen::kResult && screen == Screen::kResult) {
+    if (previous != Screen::kResult && screen == Screen::kResult &&
+        !session_.challenge_seed()) {
       save_error_ = scores_.Update(session_.game()->score());
     }
     if (changed) {

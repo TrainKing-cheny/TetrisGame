@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "tetris/piece_bag.h"
 #include "tetris/tetromino.h"
 
 namespace tetris {
@@ -19,6 +20,7 @@ bool Session::Advance(Action action, Clock::time_point now) {
       if (screen_ != Screen::kResult) {
         game_.reset();
       }
+      challenge_seed_.reset();
       screen_ = Screen::kMenu;
     }
     return true;
@@ -27,9 +29,7 @@ bool Session::Advance(Action action, Clock::time_point now) {
   if ((action == Action::kStart &&
        (screen_ == Screen::kMenu || screen_ == Screen::kResult)) ||
       (action == Action::kRestart && screen_ != Screen::kMenu)) {
-    game_.emplace(next_game_options_);
-    screen_ = Screen::kRunning;
-    next_drop_ = now + game_->drop_interval();
+    StartRound(now);
     return true;
   }
 
@@ -76,6 +76,25 @@ bool Session::Advance(Action action, Clock::time_point now) {
     next_drop_ = now + game_->drop_interval();
   }
   return true;
+}
+
+bool Session::StartChallenge(std::uint32_t seed, Clock::time_point now) {
+  if (screen_ != Screen::kMenu) {
+    return false;
+  }
+  challenge_seed_ = seed;
+  StartRound(now);
+  return true;
+}
+
+void Session::StartRound(Clock::time_point now) {
+  if (challenge_seed_) {
+    game_.emplace(PieceBag(*challenge_seed_), next_game_options_);
+  } else {
+    game_.emplace(next_game_options_);
+  }
+  screen_ = Screen::kRunning;
+  next_drop_ = now + game_->drop_interval();
 }
 
 std::optional<Session::Clock::time_point> Session::next_drop() const {
